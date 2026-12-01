@@ -291,7 +291,7 @@ jobs:
       - name: Verify both staged services and publish new version indexes
         run: node scripts/controlled-publication.cjs assemble-release "$CREATED_TAG"
 
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         id: app-token
         with:
           client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
