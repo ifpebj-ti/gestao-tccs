@@ -11,9 +11,10 @@ namespace gestaotcc.Application.Factories;
 public class UserFactory
 {
     //verificar
-    public static UserEntity CreateUser(CreateUserDTO data, List<ProfileEntity> profile, CampiCourseEntity campiCourse, AccessCodeEntity accessCode)
+    public static UserEntity CreateUser(CreateUserDTO data, List<ProfileEntity> profile, CampiCourseEntity campiCourse, AccessCodeEntity accessCode, string hashedPassword)
     {
-        var randomPassword = PasswordHelper.GenerateRandomPassword();
+        if (string.IsNullOrWhiteSpace(hashedPassword))
+            throw new ArgumentException("A senha inicial deve ser informada com hash.", nameof(hashedPassword));
 
         return new UserEntityBuilder()
             .WithName(data.Name)
@@ -25,24 +26,24 @@ public class UserFactory
             .WithUserClass(data.UserClass)
             .WithShift(EnumExtension.GetDescription(data.Shift))
             .WithTitration(data.Titration)
-            .WithPassword(randomPassword)
+            .WithPassword(hashedPassword)
+            .WithStatus("FIRST_ACCESS")
             .WithProfile(profile)
             .WithCampiCourse(campiCourse)
             .WithAccessCode(accessCode)
             .Build();
     }
-    public static UserEntity CreateUser(AutoRegisterDTO data, List<ProfileEntity> profile, CampiCourseEntity campiCourse, AccessCodeEntity accessCode, string? hashedPassword = null)
+    public static UserEntity CreateUser(AutoRegisterDTO data, List<ProfileEntity> profile, CampiCourseEntity campiCourse, AccessCodeEntity accessCode, string hashedPassword)
     {
-        var password = !string.IsNullOrWhiteSpace(hashedPassword)
-            ? hashedPassword
-            : PasswordHelper.GenerateRandomPassword();
+        if (string.IsNullOrWhiteSpace(hashedPassword))
+            throw new ArgumentException("A senha inicial deve ser informada com hash.", nameof(hashedPassword));
 
         return new UserEntityBuilder()
             .WithName(data.Name)
             .WithEmail(data.Email)
             .WithRegistration(data.Registration ?? "")
             .WithCpf(data.CPF)
-            .WithPassword(password)
+            .WithPassword(hashedPassword)
             .WithPhone(data.Phone)
             .WithUserClass(data.UserClass)
             .WithShift(EnumExtension.GetDescription(data.Shift))

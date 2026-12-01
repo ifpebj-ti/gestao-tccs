@@ -35,6 +35,7 @@ public class CreateUserUseCaseTests
     private readonly ITccGateway _tccGateway;
     private readonly IDocumentTypeGateway _documentTypeGateway;
     private readonly CreateAccessCodeUseCase _createAccessCodeUseCase;
+    private readonly IBcryptGateway _bcryptGateway;
     private readonly CreateUserUseCase _createUserUseCase;
     private readonly IAppLoggerGateway<CreateUserUseCase> _loggerCreateUserUseCase;
     private readonly IAppLoggerGateway<CreateAccessCodeUseCase> _loggerCreateAccessCodeUseCase;
@@ -50,6 +51,8 @@ public class CreateUserUseCaseTests
         _loggerCreateUserUseCase = Substitute.For<IAppLoggerGateway<CreateUserUseCase>>();
         _loggerCreateAccessCodeUseCase = Substitute.For<IAppLoggerGateway<CreateAccessCodeUseCase>>();
         _createAccessCodeUseCase = Substitute.For<CreateAccessCodeUseCase>(_loggerCreateAccessCodeUseCase);
+        _bcryptGateway = Substitute.For<IBcryptGateway>();
+        _bcryptGateway.GenerateHashPassword(Arg.Any<string>()).Returns("hashed-initial-password");
 
         _createUserUseCase = new CreateUserUseCase(
             _userGateway,
@@ -59,6 +62,7 @@ public class CreateUserUseCaseTests
             _tccGateway,
             _documentTypeGateway,
             _createAccessCodeUseCase,
+            _bcryptGateway,
             _loggerCreateUserUseCase);
     }
 
@@ -131,6 +135,9 @@ public class CreateUserUseCaseTests
         result.Data.Email.Should().Be(createUserDto.Email);
         result.Data.Profile.Should().ContainSingle(p => p.Role == "STUDENT");
         result.Data.AccessCode.Should().Be(accessCode);
+        result.Data.Password.Should().Be("hashed-initial-password");
+        result.Data.Status.Should().Be("FIRST_ACCESS");
+        _bcryptGateway.Received(1).GenerateHashPassword(Arg.Is<string>(pwd => !string.IsNullOrWhiteSpace(pwd)));
 
         await _userGateway.Received(1).Save(Arg.Is<UserEntity>(u => u.Email == createUserDto.Email));
         await _tccGateway.DidNotReceive().FindTccById(Arg.Any<long>());
