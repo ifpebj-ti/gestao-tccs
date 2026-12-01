@@ -1,4 +1,4 @@
-﻿using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Dtos.Auth;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Errors;
@@ -16,10 +16,10 @@ public class LoginUseCase(
         logger.LogInformation("Iniciando tentativa de login para o e-mail: {UserEmail}", userEmail);
 
         var user = await userGateway.FindByEmail(userEmail);
-        if (user is null || user.Status.ToUpper() == "INACTIVE")
+        if (user is null || !string.Equals(user.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning(
-                "Falha no login para {UserEmail}: Usuário não encontrado ou inativo.",
+                "Falha no login para {UserEmail}: Usuário não encontrado ou não está ativo.",
                 userEmail);
             return ResultPattern<TokenDTO>.FailureResult(
                 "Erro ao realizar login. Por favor verifique as informações e tente novamente", 409);
@@ -48,37 +48,33 @@ public class LoginUseCase(
         logger.LogInformation(
             "Login bem-sucedido e token gerado para o UserId: {UserId}",
             userId);
-        
-        var isDevTest = user.Email == "dev-test@gmail.com";
-        var isTempDevTestPassword = user.Password == "Senha@123";
 
-        return ResultPattern<TokenDTO>.SuccessResult(new TokenDTO(accessToken, isDevTest, isTempDevTestPassword));
+        return ResultPattern<TokenDTO>.SuccessResult(new TokenDTO(accessToken, false, false));
     }
 
     private ResultPattern<TokenDTO> ValidateTypeLogin(UserEntity user, string userPassword)
     {
         var userId = user.Id;
 
-        if (user.Status.ToUpper() == "ACTIVE")
+        logger.LogInformation("Validando senha com hash para usuário ativo. UserId: {UserId}", userId);
+        bool result;
+        try
         {
-            logger.LogInformation("Validando senha com hash para usuário ativo. UserId: {UserId}", userId);
-            var result = bcryptGateway.VerifyHashPassword(user, userPassword);
-            if (!result)
-            {
-                logger.LogWarning("Falha na validação de senha (hash) para o UserId: {UserId}", userId);
-                return ResultPattern<TokenDTO>.FailureResult(
-                    "Erro ao realizar login, verifique os dados e tente novamente", 409);
-            }
+            result = bcryptGateway.VerifyHashPassword(user, userPassword);
         }
-        else // Status de primeiro acesso
+        catch (Exception ex)
         {
-            logger.LogInformation("Validando senha de primeiro acesso para UserId: {UserId}", userId);
-            if (user.Password != userPassword)
-            {
-                logger.LogWarning("Falha na validação de senha (primeiro acesso) para o UserId: {UserId}", userId);
-                return ResultPattern<TokenDTO>.FailureResult(
-                    "Erro ao realizar login, verifique os dados e tente novamente", 409);
-            }
+            logger.LogWarning("Falha na validação do hash de senha para o UserId: {UserId}. Motivo: {Message}",
+                userId, ex.Message);
+            return ResultPattern<TokenDTO>.FailureResult(
+                "Erro ao realizar login, verifique os dados e tente novamente", 409);
+        }
+
+        if (!result)
+        {
+            logger.LogWarning("Falha na validação de senha (hash) para o UserId: {UserId}", userId);
+            return ResultPattern<TokenDTO>.FailureResult(
+                "Erro ao realizar login, verifique os dados e tente novamente", 409);
         }
 
         logger.LogInformation("Validação de senha bem-sucedida para o UserId: {UserId}", userId);

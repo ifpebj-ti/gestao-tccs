@@ -146,4 +146,17 @@ public class SecurityCoverageRegressionTests
     {
         await Assert.ThrowsAsync<DomainException>(() => new ITextGateway().ConvertHtmlToPdf(new string('a', 2 * 1024 * 1024 + 1)));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("plain-text-password")]
+    [InlineData("$2b$12$invalid")]
+    public void BcryptGatewayReturnsFalseWithoutThrowingForNonHashPasswords(string? storedPassword)
+    {
+        var gateway = new BcryptGateway();
+        var user = new UserEntity { Password = storedPassword! };
+        Assert.False(gateway.VerifyHashPassword(user, "Senha@123"));
+        Assert.False(gateway.VerifyHashPassword(user, ""));
+    }
 }
