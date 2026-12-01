@@ -1,4 +1,5 @@
 using gestaotcc.Domain.Entities.AccessCode;
+using gestaotcc.Domain.Entities;
 using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.CampiCourse;
 using gestaotcc.Domain.Entities.Course;
@@ -20,6 +21,7 @@ namespace gestaotcc.Infra.Database;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<AuditEventEntity> AuditEvents { get; set; }
     public DbSet<UserEntity> Users { get; set; }
     public DbSet<ProfileEntity> Profiles { get; set; }
     public DbSet<AccessCodeEntity> AccessCodes { get; set; }

@@ -22,7 +22,8 @@ public class StudentDocumentService : IStudentDocumentService
 
     public async Task SendDocumentationBatchAsync(Guid studentId, List<string> documentTypes)
     {
-        await _auditLogger.LogEventAsync("START_DOC_GENERATION", "System", studentId.ToString(), "INFO");
+        var correlationId = Guid.NewGuid().ToString("N");
+        await _auditLogger.LogEventAsync(new AuditEventData("START_DOC_GENERATION", "System", studentId.ToString(), "INFO", correlationId));
 
         foreach (var docType in documentTypes)
         {
@@ -34,11 +35,11 @@ public class StudentDocumentService : IStudentDocumentService
 
                 await _emailSender.SendEmailAsync(studentData.AcademicEmail, $"Seu Documento: {docType}", htmlDocument);
 
-                await _auditLogger.LogEventAsync("DOC_SENT_SUCCESS", "System", studentId.ToString(), "SUCCESS", $"Type: {docType}");
+                await _auditLogger.LogEventAsync(new AuditEventData("DOC_SENT_SUCCESS", "System", studentId.ToString(), "SUCCESS", correlationId));
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                await _auditLogger.LogEventAsync("DOC_SENT_FAILED", "System", studentId.ToString(), "ERROR", $"Type: {docType}. Reason: {ex.Message}");
+                await _auditLogger.LogEventAsync(new AuditEventData("DOC_SENT_FAILED", "System", studentId.ToString(), "FAILURE", correlationId));
             }
         }
     }

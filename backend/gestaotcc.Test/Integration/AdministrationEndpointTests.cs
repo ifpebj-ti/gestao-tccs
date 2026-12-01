@@ -240,6 +240,30 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal("Pessoa atualizada", result.GetProperty("name").GetString());
         Assert.Equal("ACTIVE", result.GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/User", update with { id = 999999L })).StatusCode);
+
+        await using (var db = database.Context())
+        {
+            var createAudit = await db.AuditEvents.SingleAsync(item => item.Action == "USER_CREATE" && item.TargetId == id.ToString() && item.Result == "SUCCESS");
+            Assert.Equal(adminId.ToString(), createAudit.ActorId);
+            Assert.Equal("SUCCESS", createAudit.Result);
+            Assert.False(string.IsNullOrWhiteSpace(createAudit.CorrelationId));
+            Assert.NotEqual(default, createAudit.OccurredAt);
+            Assert.DoesNotContain(user.email, createAudit.PreviousStateJson ?? "");
+            Assert.DoesNotContain(user.cpf, createAudit.NewStateJson ?? "");
+            Assert.Contains("STUDENT", createAudit.NewStateJson);
+
+            var duplicateCreateAudit = await db.AuditEvents.SingleAsync(item => item.Action == "USER_CREATE" && item.TargetId == id.ToString() && item.Result == "FAILURE");
+            Assert.Equal(adminId.ToString(), duplicateCreateAudit.ActorId);
+
+            var updateAudit = await db.AuditEvents.SingleAsync(item => item.Action == "USER_UPDATE" && item.TargetId == id.ToString() && item.Result == "SUCCESS");
+            Assert.Equal("SUCCESS", updateAudit.Result);
+            Assert.Contains("STUDENT", updateAudit.PreviousStateJson ?? "");
+            Assert.Contains("ACTIVE", updateAudit.NewStateJson ?? "");
+        }
+
+        var auditResponse = await Json(await client.GetAsync("/api/Audit?pageNumber=1&pageSize=10"));
+        Assert.Contains(auditResponse.EnumerateArray(), item => item.GetProperty("targetId").GetString() == id.ToString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/Audit?pageSize=101")).StatusCode);
     }
 
     [ProposalPostgresFact]
@@ -331,7 +355,14 @@ public class AdministrationEndpointTests : IAsyncLifetime
             Assert.Equal(coordinatorCampiCourseId, unchangedStudent.CampiCourseId);
             Assert.Equal(studentStatus, unchangedStudent.Status);
             Assert.DoesNotContain(unchangedStudent.Profile, profile => profile.Role == "ADMIN");
+            var deniedEvents = await db.AuditEvents.Where(item => item.Result == "DENIED").ToListAsync();
+            Assert.NotEmpty(deniedEvents);
+            Assert.All(deniedEvents, item => Assert.False(string.IsNullOrWhiteSpace(item.CorrelationId)));
+            Assert.Contains(deniedEvents, item => item.ActorId == coordinatorId.ToString() && item.Action == "USER_CREATE");
+            Assert.Contains(deniedEvents, item => item.ActorId == coordinatorId.ToString() && item.Action == "USER_UPDATE");
         }
+        await Authenticate(coordinatorId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/Audit")).StatusCode);
 
         var statusChange = updateOutsideScope with
         {
