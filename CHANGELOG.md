@@ -1,8 +1,6 @@
 # Changelog
 
-Histórico das releases publicadas no GitHub, em ordem de publicação. As datas abaixo são as datas de publicação das releases.
-
-Este arquivo é sincronizado por pull request. A automação não aprova nem integra alterações. As notas originais podem mencionar tecnologias e workflows usados naquela versão. O [registro manual anterior](docs/releases/changelog-legado.md) foi preservado como histórico e não descreve necessariamente a configuração atual.
+O Release Please atualiza este arquivo nas PRs de release. As entradas históricas preservam as notas e as datas em UTC do GitHub. O [registro manual anterior](docs/releases/changelog-legado.md) também está disponível.
 
 ## [2.16.0](https://github.com/ifpebj-ti/gestao-tccs/releases/tag/2.16.0) - 2026-11-23
 
