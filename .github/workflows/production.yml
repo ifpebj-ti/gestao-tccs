@@ -59,12 +59,10 @@ jobs:
         if: steps.version.outputs.should_release == 'true'
         env:
           CREATED_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          test -n "$RELEASE_PLEASE_TOKEN" || { echo "::error::Configure RELEASE_PLEASE_TOKEN"; exit 1; }
           node scripts/controlled-publication.cjs release-preflight "$CREATED_TAG"
 
   # 1) BACKEND DOCKER --------------------------------------------------
@@ -293,12 +291,22 @@ jobs:
       - name: Verify both staged services and publish new version indexes
         run: node scripts/controlled-publication.cjs assemble-release "$CREATED_TAG"
 
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          owner: ifpebj-ti
+          repositories: gestao-tccs
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - name: Publish the GitHub release
         id: release
         uses: googleapis/release-please-action@16a9c90856f42705d54a6fda1823352bdc62cf38 # v4.4.0
         with:
           target-branch: main
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           skip-github-pull-request: true
       - name: Check the version created by Release Please
         env:
