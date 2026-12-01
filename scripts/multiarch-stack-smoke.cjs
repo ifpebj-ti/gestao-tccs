@@ -12,7 +12,10 @@ async function probe() {
     assert.equal(response.status, 200, `${url}: HTTP ${response.status}: ${await response.clone().text()}`);
     return response;
   };
-  const html = await (await request('http://frontend:3000')).text();
+  const page = await request('http://frontend:3000');
+  assert.equal(page.headers.get('strict-transport-security'), 'max-age=63072000');
+  assert.equal(page.headers.get('x-powered-by'), null);
+  const html = await page.text();
   assert.ok(html.includes('http://backend:8080/api'), 'Frontend runtime API URL missing');
   await request('http://backend:8080/metrics');
   const login = await request('http://backend:8080/api/Auth/login', {

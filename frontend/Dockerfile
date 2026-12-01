@@ -37,6 +37,7 @@ RUN npm ci --omit=dev && npm uninstall --global npm
 
 # Copia apenas arquivos essenciais do build anterior
 COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/next.config.mjs ./next.config.mjs
 COPY --from=builder /app/public ./public
 
 RUN chown -R node:node /app/.next
