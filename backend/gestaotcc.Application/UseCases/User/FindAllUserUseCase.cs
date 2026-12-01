@@ -1,4 +1,4 @@
-﻿using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Utils;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Errors;
@@ -7,8 +7,18 @@ using gestaotcc.Domain.Entities.User;
 namespace gestaotcc.Application.UseCases.User;
 public class FindAllUserUseCase(IUserGateway userGateway, IAppLoggerGateway<FindAllUserUseCase> logger)
 {
+    public const int MaxPageSize = 100;
+
     public async Task<ResultPattern<PagedResultResponse<List<FindAllUserDTO>>>> Execute(int pageNumber, int pageSize)
     {
+        if (pageNumber < 1 || pageSize is < 1 or > MaxPageSize)
+        {
+            logger.LogWarning("Parâmetros de paginação inválidos na listagem de usuários. pageNumber={PageNumber}, pageSize={PageSize}",
+                pageNumber, pageSize);
+            return ResultPattern<PagedResultResponse<List<FindAllUserDTO>>>.FailureResult(
+                $"pageNumber deve ser positivo e pageSize deve estar entre 1 e {MaxPageSize}.", 400);
+        }
+
         logger.LogInformation("Iniciando a busca de todos os usuários da página {page}", pageNumber);
 
         var users = await userGateway.FindAll(pageNumber, pageSize);

@@ -272,7 +272,16 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10)
     {
+        if (pageNumber < 1 || pageSize is < 1 or > FindAllUserUseCase.MaxPageSize)
+            return BadRequest($"pageNumber deve ser positivo e pageSize deve estar entre 1 e {FindAllUserUseCase.MaxPageSize}.");
+
         var result = await findAllUserUseCase.Execute(pageNumber, pageSize);
+        if (result.IsFailure)
+        {
+            var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
+            result.ErrorDetails!.Type = endpointUrl;
+            return BadRequest(result.ErrorDetails);
+        }
 
         return Ok(result.Data);
     }

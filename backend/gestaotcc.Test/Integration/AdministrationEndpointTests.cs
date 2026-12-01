@@ -240,6 +240,19 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal("Pessoa atualizada", result.GetProperty("name").GetString());
         Assert.Equal("ACTIVE", result.GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/User", update with { id = 999999L })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=0&pageSize=10")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=1&pageSize=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=1&pageSize=-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=1&pageSize=101")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=1&pageSize=999999")).StatusCode);
+
+        var pagedUsers = await Json(await client.GetAsync("/api/User/all?pageNumber=1&pageSize=10"));
+        Assert.Equal(10, pagedUsers.GetProperty("currentPageSize").GetInt32());
+        Assert.True(pagedUsers.GetProperty("data").GetArrayLength() <= 10);
+
+        var maxPagedUsers = await Json(await client.GetAsync("/api/User/all?pageNumber=1&pageSize=100"));
+        Assert.Equal(100, maxPagedUsers.GetProperty("currentPageSize").GetInt32());
     }
 
     [ProposalPostgresFact]
