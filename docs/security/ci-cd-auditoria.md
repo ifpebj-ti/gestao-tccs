@@ -86,6 +86,16 @@ Configure `TRUSTED_API_PROXIES` com os IPs exatos dos proxies que fazem a últim
 
 Em produção, `NEXT_PUBLIC_API_URL` fornece o host público para a filtragem da API. Use `ALLOWED_API_HOSTS` para listar explicitamente outros hosts legítimos, como domínios internos de monitoração. Após configurar o proxy, verifique o HTTPS, o login Google e o rate limit com duas origens autorizadas. As interfaces administrativas são acessíveis pela rede interna ou via túnel SSH. As portas públicas 80 e 443 continuam no proxy.
 
+O Compose de produção não publica as portas do frontend e da API no host. Antes de atualizar a stack na OCI, confirme que o Nginx Proxy Manager está na rede Docker compartilhada `management-net` e usa `frontend:3000` para `/` e `backend:8080` somente para `/api/`, preservando o prefixo. Não aponte o proxy para as portas antigas da VM. O Prometheus deve usar `backend:8080` pela `observability-net`; inclua `backend` se usar uma lista explícita de hosts na API. Não publique rotas de métricas, Swagger, Hangfire ou saúde no proxy.
+
+### Cabeçalhos no frontend e na borda
+
+O Next compilado envia HSTS com `max-age=63072000` e não envia `X-Powered-By`. O CI verifica os cabeçalhos na página de login, em um redirecionamento e em uma resposta 404. A verificação também cobre a CSP com `default-src`, `script-src` e nonces diferentes por resposta, conferindo a correspondência com os scripts no HTML.
+
+Na OCI, mantenha o redirecionamento HTTP para HTTPS e configure a borda para emitir exatamente um HSTS nas respostas HTTPS, inclusive nas respostas de erro geradas pelo próprio proxy. Se o proxy passar a emitir o cabeçalho para todo o host, suprima o cabeçalho equivalente dos serviços upstream para evitar duplicação. O navegador não aplica HSTS recebido por HTTP. Não habilite `includeSubDomains` ou preload sem verificar antes o HTTPS em todos os subdomínios e aprovar a mudança com a equipe.
+
+No proxy ativo, confira se `server_tokens off` vale para as respostas públicas e mantenha o runtime atualizado. Registre a versão e os digests implantados, além de exemplos de respostas HTTPS do frontend e da API. O build e os testes locais não comprovam a configuração ativa do proxy nem o runtime que está na OCI.
+
 ### Migração da sessão para cookies HttpOnly
 
 O frontend chama a API com o JWT e usa parte das claims para orientar a navegação. A migração terá um proxy de aplicação em Route Handlers do Next.js. O servidor do frontend receberá a sessão do login local ou concluirá a troca de um código de uso único no retorno do Google. O cookie será `HttpOnly`, `Secure` em HTTPS e com prazo limitado, e o BFF encaminhará a credencial à API do lado do servidor.
