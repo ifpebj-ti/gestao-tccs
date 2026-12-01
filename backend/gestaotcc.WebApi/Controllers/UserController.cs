@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using System.Diagnostics;
 using gestaotcc.Application.Gateways;
 using gestaotcc.Application.Helpers;
 using gestaotcc.Application.UseCases.User;
+using gestaotcc.Application.UseCases;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Utils;
 using gestaotcc.WebApi.ResponseModels;
@@ -10,6 +12,8 @@ using gestaotcc.WebApi.Validators;
 using gestaotcc.WebApi.Validators.User;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using gestaotcc.Infra.Database;
 
 namespace gestaotcc.WebApi.Controllers;
 
@@ -30,7 +34,10 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     public async Task<ActionResult<MessageSuccessResponseModel>> Create(
         [FromBody] CreateUserDTO data,
         [FromServices] CreateUserUseCase createUserUseCase,
-        [FromServices] ICourseGateway courseGateway)
+        [FromServices] ICourseGateway courseGateway,
+        [FromServices] IUserGateway userGateway,
+        [FromServices] IAuditLogger auditLogger,
+        [FromServices] AppDbContext dbContext)
     {
         var validator = new CreateUserValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -49,12 +56,22 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
                 GetRequesterCampiCourseId(),
                 targetCampiCourse.Id,
                 data.Profile))
+        {
+            await auditLogger.LogEventAsync(CreateAuditEvent("USER_CREATE", requesterId, "unresolved", "DENIED",
+                newState: SecurityState(data.Profile, "UNSPECIFIED", targetCampiCourse.Id)));
             return Forbid();
+        }
 
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
         var result = await createUserUseCase.Execute(data, configuration.GetValue<string>("COMBINATION_STRING_FOR_ACCESSCODE")!);
 
         if (result.IsFailure)
         {
+            await transaction.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            var existingTarget = await userGateway.FindByEmail(data.Email);
+            await auditLogger.LogEventAsync(CreateAuditEvent("USER_CREATE", requesterId,
+                existingTarget?.Id.ToString() ?? "unresolved", "FAILURE"));
 
             // Construindo a URL dinamicamente
             var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
@@ -65,6 +82,11 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
                 ? Conflict(result.ErrorDetails)
                 : NotFound();
         }
+
+        var createdUser = result.Data!;
+        await auditLogger.LogEventAsync(CreateAuditEvent("USER_CREATE", requesterId, createdUser.Id.ToString(), "SUCCESS",
+            newState: SecurityState(createdUser.Profile.Select(profile => profile.Role), createdUser.Status, createdUser.CampiCourseId)));
+        await transaction.CommitAsync();
 
         return Ok(new MessageSuccessResponseModel(result.Message));
     }
@@ -216,7 +238,9 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
         [FromBody] UpdateUserDTO data,
         [FromServices] UpdateUserUseCase updateUserUseCase,
         [FromServices] IUserGateway userGateway,
-        [FromServices] ICourseGateway courseGateway)
+        [FromServices] ICourseGateway courseGateway,
+        [FromServices] IAuditLogger auditLogger,
+        [FromServices] AppDbContext dbContext)
     {
         var validator = new UpdateUserValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -240,12 +264,23 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
                 targetCampiCourse.Id,
                 data.Profile,
                 data.Status))
+        {
+            await auditLogger.LogEventAsync(CreateAuditEvent("USER_UPDATE", requesterId, target.Id.ToString(), "DENIED",
+                SecurityState(target.Profile.Select(profile => profile.Role), target.Status, target.CampiCourseId),
+                SecurityState(data.Profile, data.Status, targetCampiCourse.Id)));
             return Forbid();
+        }
 
+        var previousState = SecurityState(target.Profile.Select(profile => profile.Role), target.Status, target.CampiCourseId);
+        var newState = SecurityState(data.Profile, data.Status, targetCampiCourse.Id);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
         var result = await updateUserUseCase.Execute(data);
 
         if (result.IsFailure)
         {
+            await transaction.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            await auditLogger.LogEventAsync(CreateAuditEvent("USER_UPDATE", requesterId, target.Id.ToString(), "FAILURE", previousState));
 
             // Construindo a URL dinamicamente
             var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
@@ -256,6 +291,9 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
                 ? StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails)
                 : NotFound();
         }
+
+        await auditLogger.LogEventAsync(CreateAuditEvent("USER_UPDATE", requesterId, target.Id.ToString(), "SUCCESS", previousState, newState));
+        await transaction.CommitAsync();
 
         return Ok(new MessageSuccessResponseModel(result.Message));
     }
@@ -288,5 +326,13 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
         long.TryParse(User.FindFirst("campiCourseId")?.Value, out var campiCourseId) && campiCourseId > 0
             ? campiCourseId
             : null;
+
+    private AuditEventData CreateAuditEvent(string action, long actorId, string targetId, string result,
+        AuditUserSecurityState? previousState = null, AuditUserSecurityState? newState = null) =>
+        new(action, actorId.ToString(), targetId, result,
+            Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier, previousState, newState);
+
+    private static AuditUserSecurityState SecurityState(IEnumerable<string> profiles, string status, long? campiCourseId) =>
+        new(profiles.Distinct().OrderBy(profile => profile).ToArray(), status, campiCourseId);
 
 }
