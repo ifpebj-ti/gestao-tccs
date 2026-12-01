@@ -76,8 +76,8 @@ export function usePendingSignatures() {
     if (!userId) setUserId(decoded.userId);
 
     const canViewAll = Array.isArray(decoded.role)
-      ? decoded.role.some((r) => ['ADMIN', 'SUPERVISOR'].includes(r))
-      : ['ADMIN', 'SUPERVISOR'].includes(decoded.role);
+      ? decoded.role.some((r) => ['ADMIN', 'COORDINATOR', 'SUPERVISOR'].includes(r))
+      : ['ADMIN', 'COORDINATOR', 'SUPERVISOR'].includes(decoded.role);
 
     let endpoint = `${API_URL}/Signature/pending`;
 

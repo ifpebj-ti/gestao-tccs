@@ -24,6 +24,7 @@ COPY --from=validation /app/package*.json ./
 COPY --from=validation /app/scripts/minimatch-compat.cjs ./scripts/minimatch-compat.cjs
 RUN npm ci --omit=dev && npm uninstall --global npm
 COPY --from=validation /app/.next ./.next
+COPY --from=validation /app/next.config.mjs ./next.config.mjs
 COPY --from=validation /app/public ./public
 RUN chown -R node:node /app/.next
 USER node
