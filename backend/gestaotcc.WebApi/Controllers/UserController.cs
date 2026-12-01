@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Application.UseCases.User;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Utils;
@@ -24,7 +27,10 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     /// </remarks>
     [Authorize(Roles = "ADMIN, COORDINATOR, SUPERVISOR")]
     [HttpPost]
-    public async Task<ActionResult<MessageSuccessResponseModel>> Create([FromBody] CreateUserDTO data, [FromServices] CreateUserUseCase createUserUseCase)
+    public async Task<ActionResult<MessageSuccessResponseModel>> Create(
+        [FromBody] CreateUserDTO data,
+        [FromServices] CreateUserUseCase createUserUseCase,
+        [FromServices] ICourseGateway courseGateway)
     {
         var validator = new CreateUserValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -32,6 +38,18 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
         {
             throw new ValidatorException(validationResult.ToString());
         }
+
+        if (!TryGetRequester(out var requesterId)) return Unauthorized();
+        var targetCampiCourse = await courseGateway.FindByCampiAndCourseId(data.CampusId, data.CourseId);
+        if (targetCampiCourse is null) return BadRequest("Invalid campus/course combination.");
+
+        if (!UserManagementAccessPolicy.CanCreate(
+                requesterId,
+                GetRequesterRoles(),
+                GetRequesterCampiCourseId(),
+                targetCampiCourse.Id,
+                data.Profile))
+            return Forbid();
 
         var result = await createUserUseCase.Execute(data, configuration.GetValue<string>("COMBINATION_STRING_FOR_ACCESSCODE")!);
 
@@ -194,7 +212,11 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     /// </remarks>
     [Authorize(Roles = "ADMIN, COORDINATOR, SUPERVISOR")]
     [HttpPut]
-    public async Task<ActionResult<MessageSuccessResponseModel>> Update([FromBody] UpdateUserDTO data, [FromServices] UpdateUserUseCase updateUserUseCase)
+    public async Task<ActionResult<MessageSuccessResponseModel>> Update(
+        [FromBody] UpdateUserDTO data,
+        [FromServices] UpdateUserUseCase updateUserUseCase,
+        [FromServices] IUserGateway userGateway,
+        [FromServices] ICourseGateway courseGateway)
     {
         var validator = new UpdateUserValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -202,6 +224,23 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
         {
             throw new ValidatorException(validationResult.ToString());
         }
+
+        if (!TryGetRequester(out var requesterId)) return Unauthorized();
+        var target = await userGateway.FindById(data.Id);
+        if (target is null) return NotFound();
+
+        var targetCampiCourse = await courseGateway.FindByCampiAndCourseId(data.CampiId, data.CourseId);
+        if (targetCampiCourse is null) return BadRequest("Invalid campus/course combination.");
+
+        if (!UserManagementAccessPolicy.CanUpdate(
+                requesterId,
+                GetRequesterRoles(),
+                GetRequesterCampiCourseId(),
+                target,
+                targetCampiCourse.Id,
+                data.Profile,
+                data.Status))
+            return Forbid();
 
         var result = await updateUserUseCase.Execute(data);
 
@@ -237,4 +276,17 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
 
         return Ok(result.Data);
     }
+    private bool TryGetRequester(out long requesterId) =>
+        long.TryParse(User.FindFirst("userId")?.Value, out requesterId) && requesterId > 0;
+
+    private IEnumerable<string> GetRequesterRoles() =>
+        User.Claims
+            .Where(claim => claim.Type == ClaimTypes.Role || claim.Type == "role")
+            .Select(claim => claim.Value);
+
+    private long? GetRequesterCampiCourseId() =>
+        long.TryParse(User.FindFirst("campiCourseId")?.Value, out var campiCourseId) && campiCourseId > 0
+            ? campiCourseId
+            : null;
+
 }

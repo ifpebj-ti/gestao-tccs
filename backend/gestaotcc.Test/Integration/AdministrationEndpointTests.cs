@@ -239,7 +239,148 @@ public class AdministrationEndpointTests : IAsyncLifetime
         var result = await Json(await client.GetAsync($"/api/User/{id}"));
         Assert.Equal("Pessoa atualizada", result.GetProperty("name").GetString());
         Assert.Equal("ACTIVE", result.GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.InternalServerError, (await client.PutAsJsonAsync("/api/User", update with { id = 999999L })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/User", update with { id = 999999L })).StatusCode);
+    }
+
+    [ProposalPostgresFact]
+    public async Task UserManagementRejectsPrivilegeEscalationAndOutOfScopeChangesWithoutMutation()
+    {
+        long coordinatorId;
+        long coordinatorCampiCourseId;
+        long coordinatorCampusId;
+        long coordinatorCourseId;
+        long otherCampiId;
+        long otherCourseId;
+        string studentStatus;
+
+        await using (var db = database.Context())
+        {
+            var student = await db.Users.SingleAsync(user => user.Id == studentId);
+            coordinatorCampiCourseId = student.CampiCourseId!.Value;
+            studentStatus = student.Status;
+            var coordinatorScope = await db.CampiCourses.SingleAsync(scope => scope.Id == coordinatorCampiCourseId);
+            coordinatorCampusId = coordinatorScope.CampiId;
+            coordinatorCourseId = coordinatorScope.CourseId;
+            var coordinatorProfile = await db.Profiles.SingleAsync(profile => profile.Role == "COORDINATOR");
+            var coordinator = new gestaotcc.Domain.Entities.User.UserEntity
+            {
+                Name = "Coordenador sintetico",
+                Email = "coordenador.seguranca@campus.ifpe.edu.br",
+                Status = "ACTIVE",
+                Password = "test-hash",
+                CampiCourseId = coordinatorCampiCourseId,
+                Profile = [coordinatorProfile]
+            };
+            db.Users.Add(coordinator);
+            var otherScope = await db.CampiCourses.FirstAsync(scope => scope.Id != coordinatorCampiCourseId);
+            otherCampiId = otherScope.CampiId;
+            otherCourseId = otherScope.CourseId;
+            await db.SaveChangesAsync();
+            coordinatorId = coordinator.Id;
+        }
+
+        var elevatedCreate = new
+        {
+            name = "Tentativa de administrador",
+            email = "admin.tentativa@campus.ifpe.edu.br",
+            registration = "2026999",
+            cpf = "123.456.789-09",
+            siape = "12345",
+            profile = new[] { "ADMIN" },
+            phone = "81999991234",
+            userClass = "2026",
+            shift = 1,
+            titration = "Mestrado",
+            courseId = coordinatorCourseId,
+            campusId = coordinatorCampusId
+        };
+
+        await Authenticate(coordinatorId);
+        var elevatedCreateResponse = await client.PostAsJsonAsync("/api/User", elevatedCreate);
+        Assert.True(elevatedCreateResponse.StatusCode == HttpStatusCode.Forbidden,
+            $"Expected 403 Forbidden, received {(int)elevatedCreateResponse.StatusCode}: {await elevatedCreateResponse.Content.ReadAsStringAsync()}");
+
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.Users.AnyAsync(user => user.Email == elevatedCreate.email));
+        }
+
+        var updateOutsideScope = new
+        {
+            id = studentId,
+            name = "Aluno sintetico",
+            email = "aluna@discente.ifpe.edu.br",
+            registration = "2026001",
+            cpf = "123.456.789-09",
+            siape = "",
+            phone = "81999991234",
+            userClass = "2026",
+            shift = 1,
+            titration = "Graduacao",
+            profile = new[] { "STUDENT" },
+            status = studentStatus,
+            campiId = otherCampiId,
+            courseId = otherCourseId
+        };
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutAsJsonAsync("/api/User", updateOutsideScope)).StatusCode);
+
+        await using (var db = database.Context())
+        {
+            var unchangedStudent = await db.Users.Include(user => user.Profile).SingleAsync(user => user.Id == studentId);
+            Assert.Equal(coordinatorCampiCourseId, unchangedStudent.CampiCourseId);
+            Assert.Equal(studentStatus, unchangedStudent.Status);
+            Assert.DoesNotContain(unchangedStudent.Profile, profile => profile.Role == "ADMIN");
+        }
+
+        var statusChange = updateOutsideScope with
+        {
+            campiId = coordinatorCampusId,
+            courseId = coordinatorCourseId,
+            status = studentStatus == "ACTIVE" ? "INACTIVE" : "ACTIVE"
+        };
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutAsJsonAsync("/api/User", statusChange)).StatusCode);
+
+        var selfElevation = new
+        {
+            id = coordinatorId,
+            name = "Coordenador sintetico",
+            email = "coordenador.seguranca@campus.ifpe.edu.br",
+            registration = "",
+            cpf = "123.456.789-09",
+            siape = "12345",
+            phone = "81999991234",
+            userClass = "",
+            shift = 1,
+            titration = "",
+            profile = new[] { "ADMIN" },
+            status = "ACTIVE",
+            campiId = coordinatorCampusId,
+            courseId = coordinatorCourseId
+        };
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutAsJsonAsync("/api/User", selfElevation)).StatusCode);
+        await using (var db = database.Context())
+        {
+            var unchangedCoordinator = await db.Users.Include(user => user.Profile).SingleAsync(user => user.Id == coordinatorId);
+            Assert.Contains(unchangedCoordinator.Profile, profile => profile.Role == "COORDINATOR");
+            Assert.DoesNotContain(unchangedCoordinator.Profile, profile => profile.Role == "ADMIN");
+        }
+
+        await Authenticate(adminId);
+        var adminElevatedCreateResponse = await client.PostAsJsonAsync("/api/User", elevatedCreate);
+        Assert.True(adminElevatedCreateResponse.StatusCode == HttpStatusCode.Forbidden,
+            $"Expected 403 Forbidden, received {(int)adminElevatedCreateResponse.StatusCode}: {await adminElevatedCreateResponse.Content.ReadAsStringAsync()}");
+        var adminPromotion = updateOutsideScope with { profile = new[] { "ADMIN" } };
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutAsJsonAsync("/api/User", adminPromotion)).StatusCode);
+        await using (var db = database.Context())
+        {
+            Assert.False(await db.Users.AnyAsync(user => user.Email == elevatedCreate.email));
+            var unchangedStudent = await db.Users.Include(user => user.Profile).SingleAsync(user => user.Id == studentId);
+            Assert.DoesNotContain(unchangedStudent.Profile, profile => profile.Role == "ADMIN");
+        }
     }
 
     [ProposalPostgresFact]
