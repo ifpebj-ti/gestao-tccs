@@ -19,10 +19,10 @@ public static class IocDependencyExtensions
 {
     public static void AddIocDependencies(this IServiceCollection services)
     {
-        // Fake Services
+        // Services
         services.AddScoped<IEmailSender, EmailSender>();
         services.AddScoped<IHtmlTemplateEngine, FakeHtmlTemplateEngine>();
-        services.AddScoped<IAuditLogger, FakeAuditLogger>();
+        services.AddScoped<IAuditLogger, PostgresAuditLogger>();
 
         // Gateways
         services.AddScoped<IEmailGateway, EmailGateway>();
