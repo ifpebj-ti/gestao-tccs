@@ -4,8 +4,6 @@ services:
   backend:
     image: ghcr.io/ifpebj-ti/gestaotccs-backend:${APP_VERSION:-latest}
     container_name: gestao-backend
-    ports:
-      - "${PORT_MACHINE_BACKEND}:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ReverseProxy__TrustedAddresses=${TRUSTED_API_PROXIES:-}
@@ -45,8 +43,6 @@ services:
   frontend:
     image: ghcr.io/ifpebj-ti/gestaotccs-frontend:${APP_VERSION:-latest}
     container_name: gestao-frontend
-    ports:
-      - "${PORT_MACHINE_FRONTEND}:3000"
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
     restart: unless-stopped
