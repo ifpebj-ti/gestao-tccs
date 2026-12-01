@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using gestaotcc.Application.UseCases.Signature;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.WebApi.InputModel;
@@ -16,24 +17,34 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
     /// Busca todas as assinaturas pendentes
     /// </summary>
     /// <remarks>
-    /// Caso deseje retornar apenas as assinaturas pendentes do usuário envio o id do mesmo
+    /// Consultas pessoais usam a identidade autenticada; a fila ampla exige papel de gestão e escopo autorizado.
     /// </remarks>
-    /// <param name="userId">Id do Usuário</param>
+    /// <param name="userId">Filtro opcional disponível para papéis de gestão</param>
     [Authorize]
     [HttpGet("pending")]
     public async Task<ActionResult<List<FindAllPendingSignatureDTO>>> FindAllPendingSignatures([FromQuery] long? userId,
         [FromServices] FindAllPendingSignaturesUseCase findAllPendingSignaturesUseCase)
     {
+        if (!long.TryParse(User.FindFirst("userId")?.Value, out var authenticatedUserId) || authenticatedUserId <= 0)
+            return Unauthorized();
+
+        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var canViewScopedQueue = roles.Overlaps(["ADMIN", "COORDINATOR", "SUPERVISOR"]);
+        var requiresCampusScope = roles.Overlaps(["COORDINATOR", "SUPERVISOR"]);
+
         var campiIdClaim = User.FindFirst("campiCourseId")?.Value;
-        
         long parsedCampiCourseId = 0;
-        if (!string.IsNullOrEmpty(campiIdClaim))
-        {
-            long.TryParse(campiIdClaim, out parsedCampiCourseId);
-        }
-        
-        var useCaseResult = await findAllPendingSignaturesUseCase.Execute(userId, parsedCampiCourseId);
-        
+        var hasCampusScope = long.TryParse(campiIdClaim, out parsedCampiCourseId) && parsedCampiCourseId > 0;
+        if (requiresCampusScope && !hasCampusScope) return Forbid();
+        if (!hasCampusScope) parsedCampiCourseId = 0;
+
+        // Personal queries always use the authenticated user. Management roles may query
+        // the broader queue, which remains constrained by their validated campus scope.
+        var effectiveUserId = canViewScopedQueue
+            ? userId == authenticatedUserId ? authenticatedUserId : userId
+            : authenticatedUserId;
+
+        var useCaseResult = await findAllPendingSignaturesUseCase.Execute(effectiveUserId, parsedCampiCourseId);
         return Ok(useCaseResult.Data);
     }
 
