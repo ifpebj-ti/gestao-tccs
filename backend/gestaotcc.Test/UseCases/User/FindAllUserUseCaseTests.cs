@@ -140,5 +140,43 @@ public class FindAllUserUseCaseTests
         result.Data.TotalPages.Should().Be(0);
         result.Data.Data.Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(-1, 10)]
+    [InlineData(1, 0)]
+    [InlineData(1, -1)]
+    [InlineData(1, 101)]
+    [InlineData(1, 999999)]
+    public async Task Execute_ShouldReturnBadRequestWithoutQueryingGateway_WhenPaginationIsInvalid(int pageNumber, int pageSize)
+    {
+        // Act
+        var result = await _useCase.Execute(pageNumber, pageSize);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ErrorDetails.Should().NotBeNull();
+        result.ErrorDetails!.Status.Should().Be(400);
+        await _userGateway.DidNotReceive().FindAll(Arg.Any<int>(), Arg.Any<int>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldAllowMaximumAllowedPageSize()
+    {
+        // Arrange
+        var pagedResult = new PagedResult<List<UserEntity>>
+        {
+            Pages = new List<UserEntity>(),
+            TotalRecords = 0
+        };
+        _userGateway.FindAll(1, FindAllUserUseCase.MaxPageSize).Returns(Task.FromResult(pagedResult));
+
+        // Act
+        var result = await _useCase.Execute(1, FindAllUserUseCase.MaxPageSize);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        await _userGateway.Received(1).FindAll(1, FindAllUserUseCase.MaxPageSize);
+    }
 }
 
