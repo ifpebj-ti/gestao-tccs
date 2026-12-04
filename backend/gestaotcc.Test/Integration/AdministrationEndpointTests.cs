@@ -129,6 +129,12 @@ public class AdministrationEndpointTests : IAsyncLifetime
         long courseId;
         await using (var db = database.Context()) courseId = (await db.Courses.SingleAsync(c => c.Name == "Curso HTTP")).Id;
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/Course/{courseId}", new { name = "Curso editado", level = "Tecnólogo", campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/Campi/{campusId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/Campi/999999")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/Course/999999")).StatusCode);
+        long linkedCourseId;
+        await using (var db = database.Context()) linkedCourseId = (await db.Users.Include(u => u.CampiCourse).FirstAsync(u => u.CampiCourse != null)).CampiCourse!.CourseId;
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/Course/{linkedCourseId}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Course/{courseId}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Campi/{campusId}")).StatusCode);
         var semester = new { name = "2026.2", startDate = "2026-07-01T00:00:00Z", endDate = "2026-12-31T00:00:00Z", isActive = true };
@@ -142,6 +148,7 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/Semester/{semesterId}", semester)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/Semester/{semesterId}", new { name = new string('X', 51), startDate = "2026-07-01T00:00:00Z", endDate = "2026-12-31T00:00:00Z", isActive = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Semester/{semesterId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync("/api/Semester/999999")).StatusCode);
         Assert.Equal(0, (await Json(await client.GetAsync("/api/Semester/active"))).GetArrayLength());
     }
 

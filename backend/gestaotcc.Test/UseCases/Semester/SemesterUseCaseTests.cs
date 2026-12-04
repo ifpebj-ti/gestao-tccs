@@ -66,6 +66,21 @@ public class SemesterUseCaseTests
         await _semesterGateway.Received(1).Delete(1);
     }
 
+    [Fact]
+    public async Task DeleteSemester_ShouldReturn409_WhenSemesterHasDependents()
+    {
+        var semester = new SemesterEntity(1, "2024.1", new DateTime(2024, 2, 1), new DateTime(2024, 7, 31), true);
+        _semesterGateway.FindById(1).Returns(Task.FromResult<SemesterEntity?>(semester));
+        _semesterGateway.HasDependents(1).Returns(true);
+
+        var useCase = new DeleteSemesterUseCase(_semesterGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        await _semesterGateway.DidNotReceive().Delete(Arg.Any<long>());
+    }
+
     // ───────────── FindActiveSemestersUseCase ─────────────
 
     [Fact]

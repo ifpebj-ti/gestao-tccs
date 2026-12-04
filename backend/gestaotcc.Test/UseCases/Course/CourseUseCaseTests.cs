@@ -61,6 +61,33 @@ public class CourseUseCaseTests
         await _courseGateway.Received(1).DeleteCourse(1);
     }
 
+    [Fact]
+    public async Task DeleteCourse_ShouldReturn409_WhenCourseHasDependents()
+    {
+        var course = new CourseEntity(1, "Engenharia", "BACHARELADO");
+        _courseGateway.FindCourseById(1).Returns(Task.FromResult(course));
+        _courseGateway.HasCourseDependents(1).Returns(true);
+
+        var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        await _courseGateway.DidNotReceive().DeleteCourse(Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task DeleteCourse_ShouldReturn404_WhenGatewayThrowsNotFound()
+    {
+        _courseGateway.FindCourseById(99).Returns<CourseEntity>(_ => throw new Exception("Curso não encontrado"));
+
+        var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(99);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(404, result.ErrorDetails?.Status);
+    }
+
     // ───────────── UpdateCourseUseCase ─────────────
 
     [Fact]

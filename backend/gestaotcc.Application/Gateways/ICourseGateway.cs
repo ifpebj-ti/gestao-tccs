@@ -13,9 +13,11 @@ public interface ICourseGateway
     Task<CampiEntity> InsertCampi(CampiEntity campi);
     Task<CampiEntity> UpdateCampi(CampiEntity campi);
     Task DeleteCampi(long id);
+    Task<bool> HasCampiDependents(long campiId) => Task.FromResult(false);
 
     Task<CourseEntity> FindCourseById(long id);
     Task<CourseEntity> InsertCourse(CourseEntity course, long campiId);
     Task<CourseEntity> UpdateCourse(CourseEntity course);
     Task DeleteCourse(long id);
+    Task<bool> HasCourseDependents(long courseId) => Task.FromResult(false);
 }

@@ -10,4 +10,5 @@ public interface ISemesterGateway
     Task<SemesterEntity> Insert(SemesterEntity semester);
     Task<SemesterEntity> Update(SemesterEntity semester);
     Task Delete(long id);
+    Task<bool> HasDependents(long semesterId) => Task.FromResult(false);
 }
