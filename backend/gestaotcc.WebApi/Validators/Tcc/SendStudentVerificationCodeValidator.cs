@@ -1,4 +1,5 @@
 using FluentValidation;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.Tcc;
 
 namespace gestaotcc.WebApi.Validators.Tcc;
@@ -11,7 +12,7 @@ public class SendStudentVerificationCodeValidator : AbstractValidator<SendStuden
             .NotNull().WithMessage("O campo Email não pode ser nulo.")
             .NotEmpty().WithMessage("O campo Email é obrigatório.")
             .EmailAddress().WithMessage("O campo Email deve conter um endereço de e-mail válido.")
-            .Must(email => email?.Trim().ToLower().EndsWith(".ifpe.edu.br") == true)
+            .Must(InstitutionalEmailPolicy.IsValidInstitutionalEmail)
             .WithMessage("O e-mail deve pertencer ao domínio ifpe.edu.br.");
     }
 }

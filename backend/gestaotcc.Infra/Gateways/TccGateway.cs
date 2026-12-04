@@ -4,8 +4,10 @@ using gestaotcc.Domain.Entities.Tcc;
 using gestaotcc.Domain.Entities.TccCancellation;
 using gestaotcc.Domain.Entities.TccInvite;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace gestaotcc.Infra.Gateways;
 
@@ -20,8 +22,20 @@ public class TccGateway(AppDbContext context) : ITccGateway
     public async Task Update(TccEntity tcc)
     {
         context.Tccs.Update(tcc);
-        await context.SaveChangesAsync();
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueSignatureViolation(ex))
+        {
+            throw new DuplicateSignatureException();
+        }
     }
+
+    private static bool IsUniqueSignatureViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg &&
+        pg.SqlState == PostgresErrorCodes.UniqueViolation &&
+        (pg.ConstraintName?.Contains("IX_Signatures_DocumentId_UserId", StringComparison.OrdinalIgnoreCase) ?? false);
 
     public async Task UpdateSemesterId(long tccId, long semesterId)
     {

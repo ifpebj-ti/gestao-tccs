@@ -1,4 +1,4 @@
-﻿using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +8,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using gestaotcc.Domain.Dtos.User;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Domain.Utils;
+using Npgsql;
 
 namespace gestaotcc.Infra.Gateways;
 public class UserGateway(AppDbContext context) : IUserGateway
@@ -44,13 +46,27 @@ public class UserGateway(AppDbContext context) : IUserGateway
     public async Task Save(UserEntity user)
     {
         context.Users.Add(user);
-        await context.SaveChangesAsync();
+        await SaveChangesHandlingUniqueEmailAsync();
     }
 
     public async Task Update(UserEntity user)
     {
         context.Users.Update(user);
-        await context.SaveChangesAsync();
+        await SaveChangesHandlingUniqueEmailAsync();
+    }
+
+    private async Task SaveChangesHandlingUniqueEmailAsync()
+    {
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg &&
+            pg.SqlState == PostgresErrorCodes.UniqueViolation &&
+            (pg.ConstraintName?.Contains("Email", StringComparison.OrdinalIgnoreCase) ?? true))
+        {
+            throw new DuplicateEmailException("E-mail já está em uso por outro usuário.");
+        }
     }
 
     // Atualização própria altera somente esta coluna, preservando edições administrativas concorrentes.

@@ -1,4 +1,5 @@
-﻿using FluentValidation;
+using FluentValidation;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.User;
 
 namespace gestaotcc.WebApi.Validators.User;
@@ -24,8 +25,8 @@ public class CreateUserValidator : AbstractValidator<CreateUserDTO>
                 // 2. Se for banca, permite qualquer domínio (retorna true)
                 if (isBanking) return true;
 
-                // 3. Caso contrário, valida se termina com ifpe.edu.br
-                return email != null && email.Trim().ToLower().EndsWith(".ifpe.edu.br");
+                // 3. Caso contrário, valida se pertence a ifpe.edu.br ou subdomínio válido
+                return InstitutionalEmailPolicy.IsValidInstitutionalEmail(email);
             })
             .WithMessage("O e-mail deve pertencer ao domínio ifpe.edu.br.");
 

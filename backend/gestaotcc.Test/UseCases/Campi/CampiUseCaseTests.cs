@@ -63,6 +63,33 @@ public class CampiUseCaseTests
         await _courseGateway.Received(1).DeleteCampi(1);
     }
 
+    [Fact]
+    public async Task DeleteCampi_ShouldReturn409_WhenCampiHasDependents()
+    {
+        var campi = new CampiEntity(1, "Campus Paulista", "Paulista", new List<CampiCourseEntity>());
+        _courseGateway.FindCampiById(1).Returns(Task.FromResult(campi));
+        _courseGateway.HasCampiDependents(1).Returns(true);
+
+        var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        await _courseGateway.DidNotReceive().DeleteCampi(Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task DeleteCampi_ShouldReturn404_WhenGatewayThrowsNotFound()
+    {
+        _courseGateway.FindCampiById(99).Returns<CampiEntity>(_ => throw new Exception("Campus não encontrado"));
+
+        var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(99);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(404, result.ErrorDetails?.Status);
+    }
+
     // ───────────── FindAllCampiUseCase ─────────────
 
     [Fact]

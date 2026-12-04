@@ -5,6 +5,7 @@ using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Domain.Enums;
 using gestaotcc.Domain.Errors;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.DocumentType;
 using gestaotcc.Domain.Entities.Tcc;
@@ -16,7 +17,7 @@ using Hangfire;
 
 namespace gestaotcc.Application.UseCases.Signature;
 
-public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITccGateway tccGateway, IStorageGateway storageGateway, IEmailGateway emailGateway, IUserGateway userGateway, IAppLoggerGateway<SignSignatureUseCase> logger)
+public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITccGateway tccGateway, IStorageGateway storageGateway, IEmailGateway emailGateway, IUserGateway userGateway, IAppLoggerGateway<SignSignatureUseCase> logger, IProposalGateway? proposals = null)
 {
     public const int MaxFileBytes = 5 * 1024 * 1024;
     public const int MaxRequestBytes = MaxFileBytes + 64 * 1024;
@@ -48,6 +49,14 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
             logger.LogWarning("Falha na assinatura para UserId {UserId}: Arquivo inválido. Tamanho: {FileSize}MB, ContentType: {ContentType}", data.UserId, data.FileSize, data.FileContentType);
             return InvalidFileResult();
         }
+
+        return proposals is not null
+            ? await proposals.Atomic(() => ExecuteCore(data))
+            : await ExecuteCore(data);
+    }
+
+    private async Task<ResultPattern<string>> ExecuteCore(SignSignatureDTO data)
+    {
 
         var tcc = await tccGateway.FindTccById(data.TccId);
         var document = tcc?.Documents.FirstOrDefault(item => item.Id == data.DocumentId);
@@ -187,7 +196,8 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
                 await tccGateway.UpdateAdvisorChange(advisorChange);
             }
 
-            await tccGateway.Update(tcc);
+            if (!await TryPersistSignatureAsync(tcc, document.Id, user.Id))
+                return InvalidFileResult();
             await storageGateway.Send(document.FileName, data.File, data.FileContentType);
             if (reachedCoordination)
             {
@@ -298,7 +308,8 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
         }
         
         logger.LogInformation("Atualizando TCC no banco de dados. TccId: {TccId}", tcc.Id);
-        await tccGateway.Update(tcc);
+        if (!await TryPersistSignatureAsync(tcc, document.Id, user.Id))
+            return InvalidFileResult();
         
         logger.LogInformation("Enviando arquivo assinado para o Storage. FileName: {FileName}", document.FileName);
         await storageGateway.Send(document.FileName, data.File, data.FileContentType);
@@ -477,10 +488,24 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
             change.CurrentAdvisor?.Id == userId)?.CurrentAdvisor;
     }
 
+    private async Task<bool> TryPersistSignatureAsync(TccEntity tcc, long documentId, long userId)
+    {
+        try
+        {
+            await tccGateway.Update(tcc);
+            return true;
+        }
+        catch (DuplicateSignatureException)
+        {
+            logger.LogWarning("Falha na assinatura para UserId {UserId}: Assinatura duplicada detectada no banco para DocumentId {DocumentId}.", userId, documentId);
+            return false;
+        }
+    }
+
     private static bool UserAlreadySigned(TccEntity tcc, long documentId, long userId)
     {
         return tcc.Documents
-            .Any(doc => doc.Signatures.Any(sig => sig.UserId == userId && sig.DocumentId == documentId));
+            .Any(doc => doc.Id == documentId && doc.Signatures.Any(sig => sig.UserId == userId));
     }
 
     private static bool IsAdvisorChangeDocumentType(string? name) =>

@@ -216,9 +216,11 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
             result.ErrorDetails!.Type = endpointUrl;
 
             // Retornando erro apropriado
-            return result.ErrorDetails?.Status is 500
-                ? StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails)
-                : NotFound();
+            return result.ErrorDetails?.Status switch
+            {
+                500 => StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails),
+                _ => NotFound()
+            };
         }
 
         return Ok(new MessageSuccessResponseModel(result.Message));
@@ -287,9 +289,12 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
             result.ErrorDetails!.Type = endpointUrl;
 
             // Retornando erro apropriado
-            return result.ErrorDetails?.Status is 500
-                ? StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails)
-                : NotFound();
+            return result.ErrorDetails?.Status switch
+            {
+                409 => Conflict(result.ErrorDetails),
+                500 => StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails),
+                _ => NotFound()
+            };
         }
 
         await auditLogger.LogEventAsync(CreateAuditEvent("USER_UPDATE", requesterId, target.Id.ToString(), "SUCCESS", previousState, newState));

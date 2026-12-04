@@ -209,16 +209,20 @@ async function promoteRelease(tag, env, options = {}) {
   for (const { registry } of prepared) await registry.verify('latest', ['amd64', 'arm64'], env.GITHUB_SHA);
 }
 
-function badgePayload(readme, percentage) {
-  assert.match(percentage || '', /^(?:100|[1-9]?[0-9])$/, 'Invalid badge percentage');
+function badgePayload(readme, lines, branches) {
   assert.match(readme.sha || '', /^[a-f0-9]{40}$/, 'README blob SHA missing');
   assert.equal(readme.encoding, 'base64');
-  const content = Buffer.from(readme.content, 'base64').toString('utf8');
-  assert.match(content, /^.*<!-- COVERAGE_BADGE -->.*$/m, 'README badge marker missing');
-  const updated = content.replace(/^.*<!-- COVERAGE_BADGE -->.*$/m,
-    `![Coverage](https://img.shields.io/badge/Coverage-${percentage}%25-brightgreen) <!-- COVERAGE_BADGE -->`);
-  return { message: `ci: atualizar badge de cobertura para ${percentage}%`,
-    content: Buffer.from(updated).toString('base64'), sha: readme.sha };
+  let content = Buffer.from(readme.content, 'base64').toString('utf8');
+  for (const [metric, percentage] of [['lines', lines], ['branches', branches]]) {
+    assert.match(percentage || '', /^(?:100|[1-9]?[0-9])$/, `Invalid coverage-${metric} percentage`);
+    const marker = `<!-- COVERAGE_${metric.toUpperCase()}_BADGE -->`;
+    const badgeLine = new RegExp(`^.*${marker}.*$`, 'gm');
+    assert.equal((content.match(badgeLine) || []).length, 1, `Expected one README marker for coverage-${metric}`);
+    content = content.replace(badgeLine,
+      `![Coverage ${metric}](https://img.shields.io/badge/coverage--${metric}-${percentage}%25-blue) ${marker}`);
+  }
+  return { message: 'ci: atualiza os badges de cobertura do backend',
+    content: Buffer.from(content).toString('base64'), sha: readme.sha };
 }
 
 async function main(args, env = process.env) {
@@ -229,7 +233,7 @@ async function main(args, env = process.env) {
   if (command === 'assemble-release') { await assembleRelease(image, env); return; }
   if (command === 'promote-release') { await promoteRelease(image, env); return; }
   if (command === 'badge-content') {
-    console.log(JSON.stringify(badgePayload(JSON.parse(fs.readFileSync(image, 'utf8')), reference)));
+    console.log(JSON.stringify(badgePayload(JSON.parse(fs.readFileSync(image, 'utf8')), reference, arch)));
     return;
   }
   if (command === 'plan') {

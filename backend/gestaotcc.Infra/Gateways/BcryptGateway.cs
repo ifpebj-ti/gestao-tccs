@@ -1,4 +1,5 @@
-﻿using gestaotcc.Application.Gateways;
+using BCrypt.Net;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Entities.User;
 using static BCrypt.Net.BCrypt;
 
@@ -14,7 +15,16 @@ public class BcryptGateway : IBcryptGateway
 
     public bool VerifyHashPassword(UserEntity user, string password)
     {
-        var passwordMatch = Verify(password, user.Password);
-        return passwordMatch;
+        if (string.IsNullOrWhiteSpace(user?.Password) || string.IsNullOrEmpty(password))
+            return false;
+
+        try
+        {
+            return Verify(password, user.Password);
+        }
+        catch (Exception ex) when (ex is SaltParseException or ArgumentException)
+        {
+            return false;
+        }
     }
 }
