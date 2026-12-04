@@ -1,5 +1,6 @@
 using gestaotcc.Application.Factories;
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Domain.Enums;
@@ -57,7 +58,7 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
         if (user is null)
             return ResultPattern<string>.FailureResult("Documento indisponível.", 404);
 
-        if (!HasPdfSignature(data.File))
+        if (!data.File.AsSpan().StartsWith("%PDF-"u8) || !HasPdfSignature(data.File))
             return InvalidFileResult();
 
         var allDocumentTypes = await documentTypeGateway.FindAll();
@@ -141,6 +142,7 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
         
         logger.LogInformation("Validações bem-sucedidas. Adicionando assinatura do UserId {UserId} ao DocumentId {DocumentId}.", user.Id, document.Id);
         document.Signatures.Add(SignatureFactory.CreateSignature(user));
+        document.FileHash = DocumentIntegrityHelper.ComputeSha256(data.File);
 
         var advisorChange = tcc.AdvisorChanges?.FirstOrDefault(ac => ac.DocumentId == document.Id);
         if (advisorChange != null)

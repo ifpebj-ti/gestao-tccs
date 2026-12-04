@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text;
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Entities.DocumentType;
@@ -35,11 +36,18 @@ public class FindDocumentUseCase(
         
         logger.LogInformation("TCC encontrado. TccId: {TccId}", tccId);
 
-        var isSign = tcc.Documents.Any(doc => doc.Signatures.Any(sig => sig.DocumentId == documentId));
+        var document = tcc.Documents.FirstOrDefault(doc => doc.Id == documentId);
+        if (document is null)
+        {
+            logger.LogWarning("Falha na busca: Documento não encontrado para o DocumentId: {DocumentId}", documentId);
+            return ResultPattern<FindDocumentDTO>.FailureResult("Documento não encontrado", 404);
+        }
+
+        var isSign = document.Signatures.Any();
         logger.LogInformation("Verificação de assinatura para DocumentId {DocumentId}: IsSigned = {IsSigned}", documentId, isSign);
         
-        var templateDocument = tcc.Documents.FirstOrDefault(doc => doc.Id == documentId)!.DocumentType;
-        var documentFileName = tcc.Documents.FirstOrDefault(doc => doc.Id == documentId)!.FileName + ".pdf";
+        var templateDocument = document.DocumentType;
+        var documentFileName = document.FileName + ".pdf";
 
         if (isSign && returnSignedPdfIfAvailable)
         {
@@ -53,8 +61,14 @@ public class FindDocumentUseCase(
             }
             catch 
             {
-                var htmlFileName = tcc.Documents.FirstOrDefault(doc => doc.Id == documentId)!.FileName + ".html";
+                var htmlFileName = document.FileName + ".html";
                 signedBytes = await storageGateway.Download(htmlFileName, true);
+            }
+
+            if (!DocumentIntegrityHelper.VerifySha256(signedBytes, document.FileHash))
+            {
+                logger.LogError("Falha de integridade SHA-256 ao ler documento assinado. DocumentId: {DocumentId}", documentId);
+                return ResultPattern<FindDocumentDTO>.FailureResult("Falha na verificação de integridade do documento assinado.", 409);
             }
             
             var documentUrlBase64 = Convert.ToBase64String(signedBytes);

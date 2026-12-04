@@ -13,6 +13,9 @@ public class DocumentConfiguration : IEntityTypeConfiguration<DocumentEntity>
         builder.Property(x => x.FileName)
             .IsRequired();
 
+        builder.Property(x => x.FileHash)
+            .HasMaxLength(64);
+
         builder.HasMany(x => x.Signatures)
             .WithOne(x => x.Document)
             .HasForeignKey(x => x.DocumentId);
