@@ -240,6 +240,24 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal("Pessoa atualizada", result.GetProperty("name").GetString());
         Assert.Equal("ACTIVE", result.GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/User", update with { id = 999999L })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/User", user with { email = "spoof@evilifpe.edu.br" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/User", update with { email = "spoof@evilifpe.edu.br" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/api/User", update with { email = "ALUNA@DISCENTE.IFPE.EDU.BR" })).StatusCode);
+
+        var apexUser = user with { email = "servidor.apice@ifpe.edu.br", cpf = "321.654.987-00", registration = "2026099" };
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/User", apexUser)).StatusCode);
+        long apexId;
+        await using (var db = database.Context())
+        {
+            apexId = (await db.Users.SingleAsync(u => u.Email == apexUser.email)).Id;
+            await Assert.ThrowsAsync<gestaotcc.Domain.Exceptions.DuplicateEmailException>(() =>
+                new UserGateway(db).Save(new gestaotcc.Domain.Entities.User.UserEntity
+                {
+                    Name = "Duplicado case", Email = "SERVIDOR.APICE@IFPE.EDU.BR", CPF = "999.999.999-99",
+                    Password = "hash", Status = "ACTIVE", Phone = "81999991234", CampiCourseId = 22
+                }));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/User", update with { id = apexId, email = "SERVIDOR.APICE@IFPE.EDU.BR", name = "Servidor atualizado" })).StatusCode);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=0&pageSize=10")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/all?pageNumber=1&pageSize=0")).StatusCode);

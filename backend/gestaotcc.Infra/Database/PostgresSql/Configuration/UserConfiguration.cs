@@ -18,6 +18,9 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
             .HasMaxLength(100)
             .IsRequired();
 
+        builder.HasIndex(x => x.Email)
+            .IsUnique();
+
         builder.Property(x => x.Registration)
             .HasMaxLength(50)
             .IsRequired(false);

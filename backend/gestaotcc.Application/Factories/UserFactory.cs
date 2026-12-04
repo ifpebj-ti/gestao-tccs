@@ -17,7 +17,7 @@ public class UserFactory
 
         return new UserEntityBuilder()
             .WithName(data.Name)
-            .WithEmail(data.Email)
+            .WithEmail(data.Email.Trim().ToLowerInvariant())
             .WithRegistration(data.Registration ?? "")
             .WithCpf(data.CPF)
             .WithSiape(data.SIAPE ?? "")
@@ -39,7 +39,7 @@ public class UserFactory
 
         return new UserEntityBuilder()
             .WithName(data.Name)
-            .WithEmail(data.Email)
+            .WithEmail(data.Email.Trim().ToLowerInvariant())
             .WithRegistration(data.Registration ?? "")
             .WithCpf(data.CPF)
             .WithPassword(password)

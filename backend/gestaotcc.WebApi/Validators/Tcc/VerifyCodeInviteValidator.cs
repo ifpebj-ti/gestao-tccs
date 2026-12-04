@@ -1,4 +1,5 @@
 using FluentValidation;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.Tcc;
 
 namespace gestaotcc.WebApi.Validators.Tcc;
@@ -11,7 +12,7 @@ public class VerifyCodeInviteValidator : AbstractValidator<VerifyCodeInviteTccDT
             .NotNull().WithMessage("O campo Email não pode ser nulo.")
             .NotEmpty().WithMessage("O campo Email é obrigatório.")
             .EmailAddress().WithMessage("O campo Email deve conter um endereço de e-mail válido.")
-            .Must(email => email?.Trim().ToLower().EndsWith(".ifpe.edu.br") == true).WithMessage("O e-mail deve pertencer ao domínio ifpe.edu.br.");
+            .Must(InstitutionalEmailPolicy.IsValidInstitutionalEmail).WithMessage("O e-mail deve pertencer ao domínio ifpe.edu.br.");
 
         RuleFor(x => x.Code)
             .NotEmpty().WithMessage("O código de convite é obrigatório.")
