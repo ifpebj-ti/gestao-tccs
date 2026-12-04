@@ -7,6 +7,7 @@ const fs = require('node:fs');
 
 const project = path.resolve(__dirname, '..');
 const lock = require('../package-lock.json');
+const expectedVersion = require('../package.json').overrides.minimatch;
 const locations = Object.keys(lock.packages).filter(location =>
   /(^|\/)node_modules\/minimatch$/.test(location));
 
@@ -39,7 +40,7 @@ test('compatibility installation is idempotent', () => {
 for (const location of locations) {
   test(`patched matching supports legacy and modern imports: ${location}`, async () => {
     const root = path.join(project, location);
-    assert.equal(require(path.join(root, 'package.json')).version, '11.0.1');
+    assert.equal(require(path.join(root, 'package.json')).version, expectedVersion);
     const match = require(path.join(root, 'dist/commonjs/index.js'));
     assert.equal(typeof match, 'function');
     assert.equal(match.minimatch, match);

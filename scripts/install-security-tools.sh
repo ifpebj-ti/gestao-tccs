@@ -5,7 +5,8 @@ install_archive() {
   local directory
   directory=$(mktemp -d)
   for file in "$archive" "$checksums"; do
-    curl --fail --show-error --silent --location --retry 3 --connect-timeout 15 --max-time 180 \
+    printf 'Downloading %s/%s: %s\n' "$repo" "v$version" "$file"
+    curl --fail --show-error --silent --location --retry 3 --retry-all-errors --retry-max-time 180 --connect-timeout 15 --max-time 180 \
       "https://github.com/$repo/releases/download/v$version/$file" -o "$directory/$file"
   done
   (cd "$directory"; grep -F " $archive" "$checksums" > selected-checksum.txt
