@@ -1,4 +1,5 @@
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Domain.Dtos.Semester;
 using gestaotcc.Domain.Entities.Semester;
 using gestaotcc.Domain.Errors;
@@ -17,7 +18,13 @@ public class UpdateSemesterUseCase(ISemesterGateway semesterGateway, IAppLoggerG
             return ResultPattern<SemesterEntity>.FailureResult("Semestre não encontrado.", 404);
         }
 
-        semester.Update(dto.Name, dto.StartDate, dto.EndDate, dto.IsActive);
+        var validationFailure = await SemesterPolicy.ValidateAsync(semesterGateway, dto, excludingId: id);
+        if (validationFailure is not null)
+        {
+            return validationFailure;
+        }
+
+        semester.Update(dto.Name.Trim(), dto.StartDate, dto.EndDate, dto.IsActive);
         var result = await semesterGateway.Update(semester);
 
         logger.LogInformation("Semestre atualizado com sucesso");
