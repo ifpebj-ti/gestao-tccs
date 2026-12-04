@@ -231,11 +231,19 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/User", user)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/User", user)).StatusCode);
         long id;
-        await using (var db = database.Context()) id = (await db.Users.SingleAsync(u => u.Email == user.email)).Id;
+        await using (var db = database.Context())
+        {
+            var created = await db.Users.SingleAsync(u => u.Email == user.email);
+            id = created.Id;
+            Assert.Equal("FIRST_ACCESS", created.Status);
+            Assert.StartsWith("$2", created.Password);
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email = user.email, password = "Wrong!234" })).StatusCode);
         var update = new { id, name = "Pessoa atualizada", user.email, user.registration, user.cpf, user.siape, user.phone,
             user.userClass, user.shift, user.titration, user.profile, status = "ACTIVE", campiId = 11, courseId = 22 };
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/User", update with { status = "INVALID" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/User", update)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email = user.email, password = "Wrong!234" })).StatusCode);
         var result = await Json(await client.GetAsync($"/api/User/{id}"));
         Assert.Equal("Pessoa atualizada", result.GetProperty("name").GetString());
         Assert.Equal("ACTIVE", result.GetProperty("status").GetString());
@@ -465,6 +473,14 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email, password = "Wrong!234" })).StatusCode);
         var login = await Json(await client.PostAsJsonAsync("/api/Auth/login", new { email, password = registration.password }));
         Assert.False(string.IsNullOrWhiteSpace(login.GetProperty("accessToken").GetString()));
+        Assert.False(login.GetProperty("isTempDevTestPassword").GetBoolean());
+        await using (var db = database.Context())
+        {
+            var registeredUser = await db.Users.SingleAsync(u => u.Email == email);
+            registeredUser.Password = "legacy-plaintext";
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email, password = "legacy-plaintext" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Auth/banking-login", new { token = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/Auth/banking-login", new { token = "invalid-token" })).StatusCode);
     }

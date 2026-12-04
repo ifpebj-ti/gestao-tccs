@@ -4,7 +4,7 @@
     <DataCollectors>
       <DataCollector friendlyName="XPlat code coverage">
         <Configuration>
-          <Format>opencover</Format>
+          <Format>opencover,cobertura</Format>
           <CoverletOutput>./coverage/</CoverletOutput>
           <CoverletOutputName>coverage</CoverletOutputName>
         </Configuration>

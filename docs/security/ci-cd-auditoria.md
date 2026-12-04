@@ -72,11 +72,13 @@ Revisão técnica precisa ter discussão e verificação de critérios de aceite
 
 ## Publicação e implantação na OCI
 
-O merge em `main` pode gerar imagens e release depois dos bloqueios. A atualização pelo Portainer usa o input manual `deploy` de `production.yml`, desativado por padrão.
+O Release Please propõe a próxima versão na `main`. Quando o PR de versão é integrado, o pipeline valida o commit, constrói as imagens e publica a tag e a release. Se o pipeline falhar, distinguir versão registrada no manifesto de release efetivamente publicada: a versão no manifesto não prova que a tag ou as imagens existem.
 
 Antes de optar por deploy: configurar VM, firewall, domínio, certificado válido e proxy; armazenamento privado; segredos externos ao Git; banco persistente com backup e restauração testada; serviços no Portainer; observabilidade e verificação de saúde. Os dois webhooks devem existir e usar HTTPS válido. Certificado inválido falha: não recolocar `curl -k`.
 
-O opt-in manual atual **cria uma nova release validada e então chama os webhooks**. Não é um mecanismo de promoção independente de uma release antiga. Os dois POSTs não são atômicos: se o segundo falhar, o primeiro pode já ter atualizado. A promoção de `latest` também não constitui transação entre os serviços. Antes do primeiro deploy real, definir promoção por digest/versão, smoke externo e rollback para os digests anteriores; testar em staging. A execução não prova sucesso operacional apenas porque os webhooks responderam.
+Se a falha for temporária, reexecutar os jobs que falharam na execução original. Isso conserva o SHA e não inclui correções feitas depois. Se o gate continuar bloqueando a versão, revisar a evidência e planejar a recuperação em PR; não criar uma tag manual nem publicar uma imagem de SHA diferente com o mesmo número de versão. O pipeline do CI deve permanecer obrigatório.
+
+O opt-in manual `deploy` de `production.yml` usa a última release publicada e validada antes de chamar os webhooks do Portainer; não cria uma nova release. Os dois POSTs não são atômicos: se o segundo falhar, o primeiro pode já ter atualizado. Registrar os digests anteriores e os novos, verificar os dois serviços após a atualização e testar a recuperação em staging. Um webhook que respondeu não prova que a implantação funcionou.
 
 ## Evidências para entregar aos auditores
 
@@ -101,6 +103,8 @@ No proxy ativo, confira se `server_tokens off` vale para as respostas públicas 
 O frontend chama a API com o JWT e usa parte das claims para orientar a navegação. A migração terá um proxy de aplicação em Route Handlers do Next.js. O servidor do frontend receberá a sessão do login local ou concluirá a troca de um código de uso único no retorno do Google. O cookie será `HttpOnly`, `Secure` em HTTPS e com prazo limitado, e o BFF encaminhará a credencial à API do lado do servidor.
 
 As telas passarão a ler apenas os dados de apresentação de uma rota de sessão. Operações mutáveis no BFF terão validação de origem e proteção CSRF. A avaliação externa continuará usando o fluxo próprio de convite. A validação deve cobrir login local e Google, troca de senha, expiração, logout, uploads multipart, arquivos e permissões. A ativação depende da configuração de OAuth e da validação em ambiente de teste.
+
+Para fechar GF-22, alinhar com o backend o contrato de emissão, renovação e revogação de sessão, incluindo logout e uma troca segura no retorno do Google. Só remover o token acessível por JavaScript depois que o login, os redirects, os uploads e os downloads funcionarem pelo BFF. Não tratar apenas a mudança de atributo do cookie como migração concluída.
 
 Para cada evidência registrar commit SHA, URL do workflow/run e artifact, data, ferramenta/versão e conclusão. Os artifacts expiram em 14 dias; exportar para o dossiê de auditoria antes disso, com acesso restrito. Relatórios podem conter caminhos, detalhes de falhas e dados sintéticos; mesmo com segredos redigidos, revisar o conteúdo antes de compartilhá-lo.
 

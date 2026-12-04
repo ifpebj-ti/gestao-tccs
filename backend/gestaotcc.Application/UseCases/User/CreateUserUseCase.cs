@@ -20,6 +20,7 @@ public class CreateUserUseCase(
     ITccGateway tccGateway,
     IDocumentTypeGateway documentTypeGateway,
     CreateAccessCodeUseCase createAccessCodeUseCase,
+    IBcryptGateway bcryptGateway,
     IAppLoggerGateway<CreateUserUseCase> logger)
 {
     public async Task<ResultPattern<UserEntity>> Execute(CreateUserDTO data, string combination)
@@ -48,7 +49,9 @@ public class CreateUserUseCase(
 
         logger.LogInformation("Criando nova entidade de usuário para {UserEmail}...", data.Email);
         var campiCourse = await courseGateway.FindByCampiAndCourseId(campiId, courseId);
-        var newUser = UserFactory.CreateUser(data, profile, campiCourse, accessCode.Data);
+        var initialPasswordHash = bcryptGateway.GenerateHashPassword(PasswordHelper.GenerateRandomPassword());
+        var newUser = UserFactory.CreateUser(data, profile, campiCourse, accessCode.Data, initialPasswordHash);
+
         try
         {
             await userGateway.Save(newUser);
@@ -58,6 +61,7 @@ public class CreateUserUseCase(
             logger.LogWarning("Falha na criação por unicidade de e-mail {UserEmail}: {Message}", normalizedEmail, ex.Message);
             return ResultPattern<UserEntity>.FailureResult(ex.Message, 409);
         }
+
         logger.LogInformation("Usuário {UserEmail} salvo com sucesso no banco de dados. Novo UserId: {UserId}",
             newUser.Email, newUser.Id);
         

@@ -61,9 +61,10 @@ public class AutoRegisterUseCase(
         var profile = await profileGateway.FindByRole(expandedProfileRoles);
         var accessCode = createAccessCodeUseCase.Execute(combination).Data;
 
-        string? hashedPassword = !string.IsNullOrWhiteSpace(data.Password)
-            ? bcryptGateway.GenerateHashPassword(data.Password)
-            : null;
+        var initialPassword = !string.IsNullOrWhiteSpace(data.Password)
+            ? data.Password
+            : PasswordHelper.GenerateRandomPassword();
+        var hashedPassword = bcryptGateway.GenerateHashPassword(initialPassword);
 
         logger.LogInformation("Criando nova entidade de usuário para {UserEmail}...", data.Email);
         var newStudent = UserFactory.CreateUser(data, profile, campiCourse, accessCode, hashedPassword);
