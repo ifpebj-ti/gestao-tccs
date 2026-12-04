@@ -24,7 +24,7 @@ async function updateBadge(env = process.env, request = fetch) {
   const existing = await api(`git/ref/heads/${branch}`, 'GET', undefined, true);
   const main = await api('git/ref/heads/main');
   const readme = await api(`contents/README.md?ref=${env.GITHUB_SHA}`);
-  const payload = badgePayload(readme, env.COVERAGE_PERCENTAGE);
+  const payload = badgePayload(readme, env.COVERAGE_LINES, env.COVERAGE_BRANCHES);
   if (!existing) {
     // Do not propose an older release measurement over changes already merged to main.
     assert.equal(main.object.sha, env.GITHUB_SHA, 'Main advanced; prepare a reviewed badge update manually');
@@ -54,7 +54,7 @@ async function updateBadge(env = process.env, request = fetch) {
     return { url: prs[0].html_url };
   }
   const run = `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
-  const body = `## Tipo de mudança\n\n- [ ] novo-marco\n- [ ] nova-feature-refactor\n- [ ] bug-fix\n- [x] outros\n\n---\n\n## Descrição\n\nRelacionada à #748. Atualiza somente o badge de cobertura do backend para ${env.COVERAGE_PERCENTAGE}%, arredondado para baixo.\n\nRelease: ${env.CREATED_TAG}\nCommit avaliado: ${env.GITHUB_SHA}\nExecução: ${run}\n\n## Critérios de conclusão e evidências\n\n- [ ] Conferir a medição no CI da release.\n- [ ] Confirmar que o diff altera somente o badge do README.\n- [ ] Aprovar a execução dos workflows, se solicitada pelo GitHub, e aguardar o Quality gate.\n- [ ] Obter a aprovação de outro integrante.\n\nComo validar: comparar o badge com a cobertura aprovada na execução indicada. A cobertura se refere ao commit da release, não a alterações posteriores.\n\nImpacto e rollback: altera apenas documentação; reverter por PR se necessário. Não gera release nem deploy.\n\n## Revisão por outra pessoa\n\nRespeitar as proteções da main. Esta automação não aprova nem integra a PR.\n`;
+  const body = `## Tipo de mudança\n\n- [ ] novo-marco\n- [ ] nova-feature-refactor\n- [ ] bug-fix\n- [x] outros\n\n---\n\n## Descrição\n\nIssue vinculada: Relates to #871\n\nAtualiza os badges de cobertura do backend: linhas **${env.COVERAGE_LINES}%** e branches **${env.COVERAGE_BRANCHES}%**, arredondados para baixo a partir do relatório Cobertura.\n\nRelease: ${env.CREATED_TAG}\nCommit avaliado: ${env.GITHUB_SHA}\nExecução: ${run}\n\n## Critérios de conclusão e evidências\n\n- [ ] Conferir a medição no CI da release.\n- [ ] Confirmar que o diff altera somente os badges do README.\n- [ ] Aprovar a execução dos workflows, se solicitada pelo GitHub, e aguardar o Quality gate.\n- [ ] Obter a aprovação de outro integrante.\n\nComo validar: comparar os badges com o relatório Cobertura na execução indicada. A cobertura se refere ao commit da release, não a alterações posteriores.\n\nImpacto e rollback: altera apenas documentação; reverter por PR se necessário. Não gera release nem deploy.\n\n## Revisão por outra pessoa\n\nRespeitar as proteções da main. Esta automação não aprova nem integra a PR.\n`;
   const pr = await api('pulls', 'POST', { title: `docs: atualiza cobertura da release ${env.CREATED_TAG}`,
     head: branch, base: 'main', body });
   return { url: pr.html_url };
