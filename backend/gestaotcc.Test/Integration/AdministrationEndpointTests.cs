@@ -132,11 +132,15 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Course/{courseId}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Campi/{campusId}")).StatusCode);
         var semester = new { name = "2026.2", startDate = "2026-07-01T00:00:00Z", endDate = "2026-12-31T00:00:00Z", isActive = true };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Semester", new { name = "", startDate = "2026-07-01T00:00:00Z", endDate = "2026-06-01T00:00:00Z", isActive = true })).StatusCode);
         var created = await Json(await client.PostAsJsonAsync("/api/Semester", semester));
         var semesterId = created.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Semester", new { name = "2026.2", startDate = "2026-07-01T00:00:00Z", endDate = "2026-12-31T00:00:00Z", isActive = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Semester", new { name = "2027.1", startDate = "2027-02-01T00:00:00Z", endDate = "2027-06-30T00:00:00Z", isActive = true })).StatusCode);
         Assert.Single((await Json(await client.GetAsync("/api/Semester/all"))).EnumerateArray());
         Assert.Single((await Json(await client.GetAsync("/api/Semester/active"))).EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/Semester/{semesterId}", semester)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/Semester/{semesterId}", new { name = new string('X', 51), startDate = "2026-07-01T00:00:00Z", endDate = "2026-12-31T00:00:00Z", isActive = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/Semester/{semesterId}")).StatusCode);
         Assert.Equal(0, (await Json(await client.GetAsync("/api/Semester/active"))).GetArrayLength());
     }

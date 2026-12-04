@@ -132,5 +132,72 @@ public class SemesterUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.Equal("2024.2", result.Data?.Name);
     }
+
+    [Fact]
+    public async Task CreateSemester_ShouldReturn409_WhenNameAlreadyExists()
+    {
+        var existing = new SemesterEntity(1, "2026.1", new DateTime(2026, 2, 1), new DateTime(2026, 6, 30), false);
+        _semesterGateway.FindAll().Returns(new List<SemesterEntity> { existing });
+
+        var dto = new CreateSemesterDTO
+        {
+            Name = " 2026.1 ",
+            StartDate = new DateTime(2026, 2, 1),
+            EndDate = new DateTime(2026, 6, 30),
+            IsActive = false
+        };
+
+        var useCase = new CreateSemesterUseCase(_semesterGateway, _loggerCreate);
+        var result = await useCase.Execute(dto);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task CreateSemester_ShouldReturn409_WhenAnotherSemesterIsAlreadyActive()
+    {
+        var active = new SemesterEntity(1, "2026.1", new DateTime(2026, 2, 1), new DateTime(2026, 6, 30), true);
+        _semesterGateway.FindAll().Returns(new List<SemesterEntity> { active });
+        _semesterGateway.FindActive().Returns(new List<SemesterEntity> { active });
+
+        var dto = new CreateSemesterDTO
+        {
+            Name = "2026.2",
+            StartDate = new DateTime(2026, 7, 1),
+            EndDate = new DateTime(2026, 12, 20),
+            IsActive = true
+        };
+
+        var useCase = new CreateSemesterUseCase(_semesterGateway, _loggerCreate);
+        var result = await useCase.Execute(dto);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task UpdateSemester_ShouldReturn409_WhenActivatingWhileAnotherSemesterIsActive()
+    {
+        var current = new SemesterEntity(1, "2026.1", new DateTime(2026, 2, 1), new DateTime(2026, 6, 30), false);
+        var otherActive = new SemesterEntity(2, "2026.2", new DateTime(2026, 7, 1), new DateTime(2026, 12, 20), true);
+        _semesterGateway.FindById(1).Returns(current);
+        _semesterGateway.FindAll().Returns(new List<SemesterEntity> { current, otherActive });
+        _semesterGateway.FindActive().Returns(new List<SemesterEntity> { otherActive });
+
+        var dto = new CreateSemesterDTO
+        {
+            Name = "2026.1",
+            StartDate = new DateTime(2026, 2, 1),
+            EndDate = new DateTime(2026, 6, 30),
+            IsActive = true
+        };
+
+        var useCase = new UpdateSemesterUseCase(_semesterGateway, _loggerUpdate);
+        var result = await useCase.Execute(1, dto);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+    }
 }
 
