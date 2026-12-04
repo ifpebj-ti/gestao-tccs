@@ -193,13 +193,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install checksum-verified Trivy and Gitleaks
+        id: security-tools
         run: bash scripts/install-security-tools.sh
       - name: Scan full Git history with redacted findings
         run: |
           mkdir -p reports
           gitleaks git --log-opts="--all" --redact --report-format sarif --report-path reports/gitleaks.sarif .
       - name: Scan dependency vulnerabilities and generate SBOM
-        if: success() || failure()
+        if: steps.security-tools.outcome == 'success' && (success() || failure())
         run: |
           mkdir -p reports
           trivy fs --scanners vuln --format json --output reports/trivy.json .
