@@ -21,6 +21,7 @@ using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.Tcc;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Exceptions;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System;
@@ -350,5 +351,23 @@ public class CreateUserUseCaseTests
 
         // Assert
         result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Execute_ShouldReturnConflict_WhenUniqueEmailViolationOccursOnSave()
+    {
+        var createUserDto = new CreateUserDTO(
+            "Student User", "student@ifpe.edu.br", "67890", "555.666.777-88", null,
+            new List<string> { "STUDENT" }, "0000000000", "2022.1", ShiftType.MORNING, null, 1, 1);
+        _userGateway.FindByEmail(createUserDto.Email).Returns((UserEntity)null);
+        _documentTypeGateway.FindAll().Returns(Task.FromResult(new List<DocumentTypeEntity>()));
+        _profileGateway.FindByRole(Arg.Any<List<string>>()).Returns(Task.FromResult(new List<ProfileEntity> { new() { Role = "STUDENT" } }));
+        _createAccessCodeUseCase.Execute(Arg.Any<string>()).Returns(ResultPattern<AccessCodeEntity>.SuccessResult(new AccessCodeEntity()));
+        _userGateway.Save(Arg.Any<UserEntity>()).Returns(_ => Task.FromException(new DuplicateEmailException("E-mail duplicado.")));
+
+        var result = await _createUserUseCase.Execute(createUserDto, "combination");
+
+        result.IsFailure.Should().BeTrue();
+        result.ErrorDetails?.Status.Should().Be(409);
     }
 }

@@ -8,6 +8,7 @@ using gestaotcc.Domain.Entities.DocumentType;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Enums;
 using gestaotcc.Domain.Errors;
+using gestaotcc.Domain.Exceptions;
 
 namespace gestaotcc.Application.UseCases.User;
 
@@ -27,10 +28,11 @@ public class CreateUserUseCase(
         logger.LogInformation("Iniciando criação de usuário para o e-mail: {UserEmail} com perfis: [{Profiles}]",
             data.Email, string.Join(", ", data.Profile));
 
-        var user = await userGateway.FindByEmail(data.Email);
+        var normalizedEmail = data.Email.Trim().ToLowerInvariant();
+        var user = await userGateway.FindByEmail(normalizedEmail);
         if (user is not null)
         {
-            logger.LogWarning("Falha na criação: Usuário com e-mail {UserEmail} já existe.", data.Email);
+            logger.LogWarning("Falha na criação: Usuário com e-mail {UserEmail} já existe.", normalizedEmail);
             return ResultPattern<UserEntity>.FailureResult(
                 "Erro ao cadastrar usuário; Por favor verifique as informações e tente novamente", 404);
         }
@@ -49,7 +51,17 @@ public class CreateUserUseCase(
         var campiCourse = await courseGateway.FindByCampiAndCourseId(campiId, courseId);
         var initialPasswordHash = bcryptGateway.GenerateHashPassword(PasswordHelper.GenerateRandomPassword());
         var newUser = UserFactory.CreateUser(data, profile, campiCourse, accessCode.Data, initialPasswordHash);
-        await userGateway.Save(newUser);
+
+        try
+        {
+            await userGateway.Save(newUser);
+        }
+        catch (DuplicateEmailException ex)
+        {
+            logger.LogWarning("Falha na criação por unicidade de e-mail {UserEmail}: {Message}", normalizedEmail, ex.Message);
+            return ResultPattern<UserEntity>.FailureResult(ex.Message, 409);
+        }
+
         logger.LogInformation("Usuário {UserEmail} salvo com sucesso no banco de dados. Novo UserId: {UserId}",
             newUser.Email, newUser.Id);
         

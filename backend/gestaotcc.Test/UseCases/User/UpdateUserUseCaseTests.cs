@@ -8,6 +8,7 @@ using gestaotcc.Domain.Entities.CampiCourse;
 using gestaotcc.Domain.Entities.Profile;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Exceptions;
 using NSubstitute;
 using Xunit;
 
@@ -128,6 +129,49 @@ public class UpdateUserUseCaseTests
         existingUser.Profile.Should().BeEquivalentTo(updatedProfiles);
 
         await _userGateway.Received(1).Update(existingUser);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldReturnConflict_WhenEmailAlreadyBelongsToAnotherUser()
+    {
+        var existingUser = new UserEntity { Id = 42, Email = "antigo@ifpe.edu.br", Status = "ACTIVE" };
+        var otherUser = new UserEntity { Id = 99, Email = "outro@ifpe.edu.br", Status = "ACTIVE" };
+        var dto = new UpdateUserDTO(
+            Id: 42, Name: "Nome Atualizado", Email: "OUTRO@IFPE.EDU.BR", Registration: "NEW123",
+            Cpf: "111.222.333-44", Siape: "NEW_SIAPE", Phone: "81999998888", UserClass: "2024.1",
+            Shift: ShiftType.MORNING, Titration: "Mestre", Profile: ["ADVISOR"], Status: "ACTIVE",
+            CampiId: 2, CourseId: 3);
+
+        _userGateway.FindById(42).Returns(existingUser);
+        _userGateway.FindByEmail("outro@ifpe.edu.br").Returns(otherUser);
+
+        var result = await _useCase.Execute(dto);
+
+        result.IsFailure.Should().BeTrue();
+        result.ErrorDetails?.Status.Should().Be(409);
+        await _userGateway.DidNotReceive().Update(Arg.Any<UserEntity>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldReturnConflict_WhenDatabaseUniqueEmailConstraintFails()
+    {
+        var existingUser = new UserEntity { Id = 42, Email = "antigo@ifpe.edu.br", Status = "ACTIVE" };
+        var dto = new UpdateUserDTO(
+            Id: 42, Name: "Nome Atualizado", Email: "novo@ifpe.edu.br", Registration: "NEW123",
+            Cpf: "111.222.333-44", Siape: "NEW_SIAPE", Phone: "81999998888", UserClass: "2024.1",
+            Shift: ShiftType.MORNING, Titration: "Mestre", Profile: ["ADVISOR"], Status: "ACTIVE",
+            CampiId: 2, CourseId: 3);
+
+        _userGateway.FindById(42).Returns(existingUser);
+        _userGateway.FindByEmail("novo@ifpe.edu.br").Returns((UserEntity?)null);
+        _profileGateway.FindByRole(Arg.Any<List<string>>()).Returns([new() { Id = 2, Role = "ADVISOR" }]);
+        _courseGateway.FindByCampiAndCourseId(2, 3).Returns(new CampiCourseEntity { Id = 15, CampiId = 2, CourseId = 3 });
+        _userGateway.Update(existingUser).Returns(_ => Task.FromException(new DuplicateEmailException("E-mail duplicado.")));
+
+        var result = await _useCase.Execute(dto);
+
+        result.IsFailure.Should().BeTrue();
+        result.ErrorDetails?.Status.Should().Be(409);
     }
 }
 
