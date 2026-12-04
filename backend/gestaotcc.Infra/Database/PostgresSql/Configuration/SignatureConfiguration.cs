@@ -12,5 +12,8 @@ public class SignatureConfiguration : IEntityTypeConfiguration<SignatureEntity>
 
         builder.Property(x => x.SignatureDate)
             .IsRequired();
+
+        builder.HasIndex(x => new { x.DocumentId, x.UserId })
+            .IsUnique();
     }
 }
