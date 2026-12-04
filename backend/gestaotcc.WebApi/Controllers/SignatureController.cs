@@ -88,9 +88,7 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
             useCaseResult.ErrorDetails!.Type = endpointUrl;
 
-            return useCaseResult.ErrorDetails?.Status is 409
-                ? Conflict(useCaseResult.ErrorDetails)
-                : NotFound(useCaseResult.ErrorDetails);
+            return MapFailure(useCaseResult.ErrorDetails);
         }
         
         return Ok(new MessageSuccessResponseModel("Operação realizada com sucesso"));
@@ -134,9 +132,7 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             useCaseResult.ErrorDetails!.Type = endpointUrl;
 
             // Retornando erro apropriado
-            return useCaseResult.ErrorDetails?.Status is 409
-                ? Conflict(useCaseResult.ErrorDetails)
-                : NotFound(useCaseResult.ErrorDetails);
+            return MapFailure(useCaseResult.ErrorDetails);
         }
         
         return File(useCaseResult.Data.File, "application/octet-stream", useCaseResult.Data.FileName);
@@ -161,9 +157,7 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
             useCaseResult.ErrorDetails!.Type = endpointUrl;
 
-            return useCaseResult.ErrorDetails?.Status is 409
-                ? Conflict(useCaseResult.ErrorDetails)
-                : NotFound(useCaseResult.ErrorDetails);
+            return MapFailure(useCaseResult.ErrorDetails);
         }
         
         return File(useCaseResult.Data.File, "application/octet-stream", useCaseResult.Data.FileName);
@@ -204,9 +198,7 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             useCaseResult.ErrorDetails!.Type = endpointUrl;
 
             // Retornando erro apropriado
-            return useCaseResult.ErrorDetails?.Status is 409
-                ? Conflict(useCaseResult.ErrorDetails)
-                : NotFound(useCaseResult.ErrorDetails);
+            return MapFailure(useCaseResult.ErrorDetails);
         }
         
         return Ok(useCaseResult.Data);
@@ -247,4 +239,12 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
         return long.TryParse(studentId, out var id)
             && tcc.UserTccs.Any(link => link.UserId == id && link.Profile.Role == "STUDENT");
     }
+
+    private ActionResult MapFailure(gestaotcc.Domain.Errors.FormatDetails? errorDetails) =>
+        errorDetails?.Status switch
+        {
+            400 => BadRequest(errorDetails),
+            409 => Conflict(errorDetails),
+            _ => NotFound(errorDetails)
+        };
 }

@@ -215,6 +215,10 @@ namespace gestaotcc.Infra.Database.PostgresSql.Migrations
                     b.Property<long>("DocumentTypeId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("FileHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasColumnType("text");

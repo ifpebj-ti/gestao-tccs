@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Application.UseCases.Signature;
 using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.Profile;
@@ -125,5 +126,36 @@ public class TccFilesUseCaseTests
         Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundResult>(await controller.DownloadDocumentHtml(new(tccId, documentId, studentId, "teste"), null!));
         Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundResult>((await controller.FindDocument(tccId, documentId, long.Parse(studentId), null!)).Result);
         await _storage.DidNotReceiveWithAnyArgs().Download(default!, default);
+    }
+
+    [Fact]
+    public async Task Download_ShouldReturn409_WhenStoredFileHashDoesNotMatchExpectedHash()
+    {
+        var tcc = Tcc();
+        tcc.Documents.First(d => d.Id == 10).FileHash = DocumentIntegrityHelper.ComputeSha256("original"u8.ToArray());
+        _users.FindById(21).Returns(User("STUDENT"));
+        _tccs.FindTccById(42).Returns(tcc);
+        _storage.Download("chave-10.pdf", true).Returns("tampered"u8.ToArray());
+
+        var result = await Create().Download(42, 21, 10);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task Download_ShouldReturnFile_WhenStoredFileHashMatchesExpectedHash()
+    {
+        var content = "valid-signed-pdf"u8.ToArray();
+        var tcc = Tcc();
+        tcc.Documents.First(d => d.Id == 10).FileHash = DocumentIntegrityHelper.ComputeSha256(content);
+        _users.FindById(21).Returns(User("STUDENT"));
+        _tccs.FindTccById(42).Returns(tcc);
+        _storage.Download("chave-10.pdf", true).Returns(content);
+
+        var result = await Create().Download(42, 21, 10);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(content, result.Data.File);
     }
 }

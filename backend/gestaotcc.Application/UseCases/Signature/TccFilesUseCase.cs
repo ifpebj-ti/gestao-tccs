@@ -71,7 +71,15 @@ public class TccFilesUseCase(ITccGateway tccGateway, IUserGateway userGateway, I
             foreach (var extension in new[] { ".pdf", ".html" })
             {
                 var bytes = await storage.Download(doc.FileName + extension, true);
-                if (bytes.Length > 0) return ResultPattern<TccFileDownload>.SuccessResult(new(bytes, $"Documento_{doc.Id}{extension}"));
+                if (bytes.Length > 0)
+                {
+                    if (!DocumentIntegrityHelper.VerifySha256(bytes, doc.FileHash))
+                    {
+                        return ResultPattern<TccFileDownload>.FailureResult("Falha na verificação de integridade do documento assinado.", 409);
+                    }
+
+                    return ResultPattern<TccFileDownload>.SuccessResult(new(bytes, $"Documento_{doc.Id}{extension}"));
+                }
             }
             return ResultPattern<TccFileDownload>.FailureResult("Arquivo assinado não encontrado no armazenamento.", 404);
         }
