@@ -1,5 +1,8 @@
 using gestaotcc.Application.UseCases.Semester;
 using gestaotcc.Domain.Dtos.Semester;
+using gestaotcc.Domain.Errors;
+using gestaotcc.WebApi.Validators;
+using gestaotcc.WebApi.Validators.Semester;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,8 +34,10 @@ public class SemesterController : ControllerBase
         [FromServices] CreateSemesterUseCase createUseCase,
         [FromBody] CreateSemesterDTO dto)
     {
+        await ValidateSemesterAsync(dto);
+
         var result = await createUseCase.Execute(dto);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        if (!result.IsSuccess) return MapFailureResult(result);
         return Ok(result.Data);
     }
 
@@ -43,10 +48,30 @@ public class SemesterController : ControllerBase
         [FromRoute] long id,
         [FromBody] CreateSemesterDTO dto)
     {
+        await ValidateSemesterAsync(dto);
+
         var result = await updateUseCase.Execute(id, dto);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        if (!result.IsSuccess) return MapFailureResult(result);
         return Ok(result.Data);
     }
+
+    private static async Task ValidateSemesterAsync(CreateSemesterDTO dto)
+    {
+        var validator = new CreateSemesterValidator();
+        var validationResult = await validator.ValidateAsync(dto);
+        if (!validationResult.IsValid)
+        {
+            throw new ValidatorException(validationResult.ToString());
+        }
+    }
+
+    private ActionResult MapFailureResult<T>(ResultPattern<T> result) =>
+        result.ErrorDetails?.Status switch
+        {
+            404 => NotFound(result.ErrorDetails),
+            409 => Conflict(result.ErrorDetails),
+            _ => BadRequest(result.Message)
+        };
 
     [Authorize(Roles = "ADMIN")]
     [HttpDelete("{id}")]

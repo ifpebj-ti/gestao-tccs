@@ -400,6 +400,7 @@ public class AutoRegisterUseCaseTests
 
         var studentProfile = new ProfileEntity { Id = 1, Role = "STUDENT" };
         _profileGateway.FindByRole(Arg.Any<List<string>>()).Returns(Task.FromResult(new List<ProfileEntity> { studentProfile }));
+        _bcryptGateway.GenerateHashPassword(Arg.Any<string>()).Returns("hashed_generated_password");
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
@@ -407,9 +408,9 @@ public class AutoRegisterUseCaseTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        // Sem senha informada, o UserFactory gera uma senha temporária automática
-        _bcryptGateway.DidNotReceive().GenerateHashPassword(Arg.Any<string>());
-        Assert.False(string.IsNullOrWhiteSpace(result.Data?.Password));
+        // Sem senha informada, o AutoRegister gera e aplica hash na senha temporária
+        _bcryptGateway.Received(1).GenerateHashPassword(Arg.Is<string>(pwd => !string.IsNullOrWhiteSpace(pwd)));
+        Assert.Equal("hashed_generated_password", result.Data?.Password);
     }
 
     [Fact]

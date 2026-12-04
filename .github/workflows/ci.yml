@@ -8,9 +8,12 @@ on:
   workflow_dispatch:
   workflow_call:
     outputs:
-      coverage_percentage:
-        description: Backend sequence coverage approved by the coverage gate
-        value: ${{ jobs.backend-ci.outputs.coverage_percentage }}
+      coverage_lines:
+        description: Backend line coverage from Cobertura
+        value: ${{ jobs.backend-ci.outputs.coverage_lines }}
+      coverage_branches:
+        description: Backend branch coverage from Cobertura
+        value: ${{ jobs.backend-ci.outputs.coverage_branches }}
 permissions:
   contents: read
 jobs:
@@ -55,7 +58,8 @@ jobs:
   backend-ci:
     name: Backend tests and coverage
     outputs:
-      coverage_percentage: ${{ steps.coverage-gate.outputs.coverage_percentage }}
+      coverage_lines: ${{ steps.coverage-gate.outputs.coverage_lines }}
+      coverage_branches: ${{ steps.coverage-gate.outputs.coverage_branches }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -91,7 +95,7 @@ jobs:
         id: coverage-gate
         run: |
           python3 -m pip install --require-hashes -r ../scripts/requirements-security.txt
-          python3 ../scripts/check-coverage.py coverage 95
+          python3 ../scripts/check-coverage.py coverage 95 --cobertura-badges
           python3 ../scripts/summarize-coverage.py coverage --sem-migrations --min-webapi 85
       - name: Dependency vulnerability report including transitives
         if: success() || failure()
@@ -193,13 +197,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install checksum-verified Trivy and Gitleaks
+        id: security-tools
         run: bash scripts/install-security-tools.sh
       - name: Scan full Git history with redacted findings
         run: |
           mkdir -p reports
           gitleaks git --log-opts="--all" --redact --report-format sarif --report-path reports/gitleaks.sarif .
       - name: Scan dependency vulnerabilities and generate SBOM
-        if: success() || failure()
+        if: steps.security-tools.outcome == 'success' && (success() || failure())
         run: |
           mkdir -p reports
           trivy fs --scanners vuln --format json --output reports/trivy.json .
