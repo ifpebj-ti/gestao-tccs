@@ -70,6 +70,14 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
         await context.SaveChangesAsync();
     }
 
+    public async Task<bool> HasCampiDependents(long campiId)
+    {
+        var hasCourses = await context.CampiCourses.AnyAsync(cc => cc.CampiId == campiId);
+        if (hasCourses) return true;
+
+        return await context.Users.AnyAsync(u => u.CampiCourse != null && u.CampiCourse.CampiId == campiId);
+    }
+
     public async Task<CourseEntity> FindCourseById(long id)
     {
         var course = await context.Courses.FirstOrDefaultAsync(c => c.Id == id);
@@ -100,5 +108,10 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
         var course = await FindCourseById(id);
         context.Courses.Remove(course);
         await context.SaveChangesAsync();
+    }
+
+    public async Task<bool> HasCourseDependents(long courseId)
+    {
+        return await context.Users.AnyAsync(u => u.CampiCourse != null && u.CampiCourse.CourseId == courseId);
     }
 }

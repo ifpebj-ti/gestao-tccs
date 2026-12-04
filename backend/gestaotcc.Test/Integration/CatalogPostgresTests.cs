@@ -128,4 +128,40 @@ public class CatalogPostgresTests : IAsyncLifetime
         Assert.Equal(2, await db.Users.CountAsync());
         Assert.NotEmpty(await db.DocumentTypes.ToListAsync());
     }
+
+    [ProposalPostgresFact]
+    public async Task DependentChecksDetectLinkedCoursesUsersAndTccs()
+    {
+        await using var db = Context();
+        DbInitializer.Initialize(db, new BcryptGateway());
+        var courseGateway = new CourseGateway(db);
+        var semesterGateway = new SemesterGateway(db);
+
+        var userWithCourse = await db.Users
+            .Include(u => u.CampiCourse)
+            .FirstAsync(u => u.CampiCourse != null);
+        Assert.True(await courseGateway.HasCampiDependents(userWithCourse.CampiCourse!.CampiId));
+        Assert.True(await courseGateway.HasCourseDependents(userWithCourse.CampiCourse!.CourseId));
+
+        var semester = await semesterGateway.Insert(new SemesterEntity
+        {
+            Name = "2026.2",
+            IsActive = true,
+            StartDate = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDate = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
+        Assert.False(await semesterGateway.HasDependents(semester.Id));
+
+        db.Tccs.Add(new gestaotcc.Domain.Entities.Tcc.TccEntity
+        {
+            Title = "TCC Dependente",
+            Step = "START_AND_ORGANIZATION",
+            Status = "IN_PROGRESS",
+            CreationDate = DateTime.UtcNow,
+            SemesterId = semester.Id
+        });
+        await db.SaveChangesAsync();
+
+        Assert.True(await semesterGateway.HasDependents(semester.Id));
+    }
 }

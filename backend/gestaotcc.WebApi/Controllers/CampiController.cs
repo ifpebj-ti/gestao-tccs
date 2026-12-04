@@ -102,7 +102,15 @@ public class CampiController: ControllerBase
         [FromRoute] long id)
     {
         var result = await deleteCampiUseCase.Execute(id);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        if (!result.IsSuccess)
+        {
+            return result.ErrorDetails?.Status switch
+            {
+                404 => NotFound(result.ErrorDetails),
+                409 => Conflict(result.ErrorDetails),
+                _ => BadRequest(result.Message)
+            };
+        }
         return Ok();
     }
 }
