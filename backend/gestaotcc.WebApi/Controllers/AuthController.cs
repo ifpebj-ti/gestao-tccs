@@ -32,8 +32,17 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
     /// </remarks>
     [AllowAnonymous]
     [HttpPost("login")]
-    public async Task<ActionResult<LoginResponseModel>> Login([FromBody] LoginDTO data, [FromServices] LoginUseCase loginUseCase,
-        [FromServices] IBrowserSessionService sessions)
+    public async Task<ActionResult<LoginResponseModel>> Login([FromBody] LoginDTO data, [FromServices] LoginUseCase loginUseCase)
+        => await CompletePasswordSignIn(data, loginUseCase);
+
+    [AllowAnonymous]
+    [HttpPost("session/login")]
+    [Consumes("application/json")]
+    public Task<ActionResult> SignInBrowser([FromBody] LoginDTO data, [FromServices] LoginUseCase loginUseCase,
+        [FromServices] IBrowserSessionService sessions) => CompletePasswordSignIn(data, loginUseCase, sessions);
+
+    private async Task<ActionResult> CompletePasswordSignIn(LoginDTO data, LoginUseCase loginUseCase,
+        IBrowserSessionService? browserSessions = null)
     {
         var validator = new LoginValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -51,9 +60,9 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
             return StatusCode(useCaseResult.ErrorDetails?.Status ?? 400, useCaseResult.ErrorDetails);
         }
 
-        if (BrowserSessionService.IsBrowserRequest(HttpContext))
+        if (browserSessions is not null)
         {
-            var session = await sessions.Issue(HttpContext, useCaseResult.Data.AccessToken);
+            var session = await browserSessions.Issue(HttpContext, useCaseResult.Data.AccessToken);
             return session is null ? Unauthorized() : Ok(new { session });
         }
 

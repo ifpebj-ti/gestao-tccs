@@ -130,7 +130,7 @@ export function useAutoRegister() {
       }
 
       // Passo 2: Login automático
-      const loginResponse = await apiFetch(`${API_URL}/Auth/login`, {
+      const loginResponse = await apiFetch(`${API_URL}/Auth/session/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
