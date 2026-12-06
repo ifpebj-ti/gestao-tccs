@@ -19,7 +19,7 @@ export function useLogin() {
 
   const submitForm: SubmitHandler<LoginSchemaType> = async (data) => {
     try {
-      const response = await apiFetch(`${API_URL}/Auth/login`, {
+      const response = await apiFetch(`${API_URL}/Auth/session/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

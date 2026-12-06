@@ -112,12 +112,18 @@ public class AdministrationEndpointTests : IAsyncLifetime
             using var request = new HttpRequestMessage(method, path);
             if (browser) request.Headers.Add(BrowserSessionService.RequestHeader, "1");
             if (cookie is not null) request.Headers.Add("Cookie", cookie);
-            if (path == "/api/Auth/login")
+            if (path is "/api/Auth/login" or "/api/Auth/session/login")
                 request.Content = JsonContent.Create(new { email = "dev-test@ifpe.edu.br", password = "Senha@123" });
             return await client.SendAsync(request);
         }
 
-        using var login = await Send(HttpMethod.Post, "/api/Auth/login");
+        using var apiLogin = await Send(HttpMethod.Post, "/api/Auth/login");
+        var apiBody = await Json(apiLogin);
+        Assert.False(string.IsNullOrWhiteSpace(apiBody.GetProperty("accessToken").GetString()));
+        Assert.False(apiBody.TryGetProperty("session", out _));
+        Assert.False(apiLogin.Headers.Contains("Set-Cookie"));
+
+        using var login = await Send(HttpMethod.Post, "/api/Auth/session/login", browser: false);
         var body = await Json(login);
         Assert.False(body.TryGetProperty("accessToken", out _));
         Assert.StartsWith("ui.", body.GetProperty("session").GetString());
@@ -669,9 +675,9 @@ public class AdministrationEndpointTests : IAsyncLifetime
     [ProposalPostgresFact]
     public async Task PublicAuthenticationAlsoLimitsTheSameAccountAcrossTrustedClientAddresses()
     {
-        async Task<HttpStatusCode> Login(string email, string address)
+        async Task<HttpStatusCode> Login(string email, string address, bool browser = false)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/Auth/login")
+            using var request = new HttpRequestMessage(HttpMethod.Post, browser ? "/api/Auth/session/login" : "/api/Auth/login")
             {
                 Content = JsonContent.Create(new { email, password = "Synthetic!234" })
             };
@@ -682,8 +688,8 @@ public class AdministrationEndpointTests : IAsyncLifetime
 
         for (var index = 0; index < 10; index++)
             Assert.NotEqual(HttpStatusCode.TooManyRequests, await Login(index % 2 == 0 ? "FIRST@ifpe.edu.br" : "first@ifpe.edu.br",
-                index % 2 == 0 ? "192.0.2.10" : "192.0.2.11"));
-        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("first@ifpe.edu.br", "192.0.2.10"));
+                index % 2 == 0 ? "192.0.2.10" : "192.0.2.11", browser: index % 2 == 0));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("first@ifpe.edu.br", "192.0.2.10", browser: true));
         Assert.NotEqual(HttpStatusCode.TooManyRequests, await Login("another@ifpe.edu.br", "192.0.2.10"));
     }
 
