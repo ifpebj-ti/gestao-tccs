@@ -65,6 +65,9 @@ public sealed class BrowserSessionService(AppDbContext database, IUserGateway us
             !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(stored.AccountStamp), Encoding.ASCII.GetBytes(Stamp(user))))
             return null;
 
+        // The custom header protects cookie requests from CSRF after the credential has been validated.
+        if (!IsBrowserRequest(context)) return null;
+
         var idleUntil = now + IdleLifetime < stored.ExpiresAt ? now + IdleLifetime : stored.ExpiresAt;
         if (idleUntil - stored.IdleUntil >= TimeSpan.FromMinutes(2))
             await active.Where(session => session.IdleUntil < idleUntil)

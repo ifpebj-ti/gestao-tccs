@@ -136,6 +136,11 @@ public class AdministrationEndpointTests : IAsyncLifetime
             stored.IdleUntil = shortly;
             await db.SaveChangesAsync();
         }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/Home")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/Home", cookie, browser: false)).StatusCode);
+        await using (var db = database.Context())
+            Assert.True((await db.BrowserSessions.SingleAsync()).IdleUntil <= shortly);
+
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/Home", cookie)).StatusCode);
         await using (var db = database.Context())
             Assert.True((await db.BrowserSessions.SingleAsync()).IdleUntil > shortly.AddMinutes(20));
