@@ -9,15 +9,7 @@ public class DeleteCampiUseCase(ICourseGateway courseGateway, IAppLoggerGateway<
     {
         logger.LogInformation("Iniciando a deleção do campus");
 
-        gestaotcc.Domain.Entities.Campi.CampiEntity? campi;
-        try
-        {
-            campi = await courseGateway.FindCampiById(id);
-        }
-        catch (Exception)
-        {
-            campi = null;
-        }
+        var campi = await courseGateway.FindCampiForUpdate(id);
 
         if (campi == null)
         {

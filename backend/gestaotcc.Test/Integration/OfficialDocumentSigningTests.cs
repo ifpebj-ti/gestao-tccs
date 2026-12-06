@@ -98,7 +98,9 @@ public class OfficialDocumentSigningTests
         using var certificate = CreateCertificate(rsa);
         var signingCertificate = new X509CertificateBC(new X509CertificateParser().ReadCertificate(certificate.RawData));
         var signingKey = new PrivateKeyBC(PrivateKeyFactory.CreateKey(rsa.ExportPkcs8PrivateKey()));
-        var signer = new PdfSigner(new PdfReader(new MemoryStream(original)), output, new StampingProperties().UseAppendMode());
+        using var input = new MemoryStream(original, writable: false);
+        using var reader = new PdfReader(input);
+        var signer = new PdfSigner(reader, output, new StampingProperties().UseAppendMode());
         signer.SetSignerProperties(new SignerProperties().SetFieldName(field).SetPageNumber(1).SetPageRect(new Rectangle(10, 10, 150, 35)));
         signer.SignDetached(new PrivateKeySignature(signingKey, "SHA-256"), new IX509Certificate[] { signingCertificate },
             null, null, null, 0, PdfSigner.CryptoStandard.CADES);
