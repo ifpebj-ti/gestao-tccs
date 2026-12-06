@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -66,7 +68,7 @@ export function useNewUserForm() {
   useEffect(() => {
     const fetchCampusData = async () => {
       try {
-        const response = await fetch(`${API_URL}/Campi/all`, {
+        const response = await apiFetch(`${API_URL}/Campi/all`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -118,7 +120,7 @@ export function useNewUserForm() {
         campusId: Number(data.campusId)
       };
 
-      const response = await fetch(`${API_URL}/User`, {
+      const response = await apiFetch(`${API_URL}/User`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

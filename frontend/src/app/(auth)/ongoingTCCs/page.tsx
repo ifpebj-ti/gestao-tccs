@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { apiFetch } from '@/lib/apiSession';
 
 import { PageState } from '@/components/layout/PageState';
 
@@ -79,7 +81,7 @@ export default function OngoingTCCsPage() {
           endpoint += `&SemesterId=${selectedSemesterId}`;
         }
 
-        const res = await fetch(endpoint, {
+        const res = await apiFetch(endpoint, {
           headers: {
             Authorization: `Bearer ${token}`
           }

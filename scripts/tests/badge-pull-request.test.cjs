@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const { updateBadge } = require('../badge-pull-request.cjs');
 const { badgePayload } = require('../controlled-publication.cjs');
 const env = { GITHUB_REPOSITORY: 'team/project', GITHUB_SHA: 'a'.repeat(40),
-  GITHUB_RUN_ID: '123', CREATED_TAG: '2.13.2', COVERAGE_PERCENTAGE: '95', GITHUB_TOKEN: 'test-only' };
+  GITHUB_RUN_ID: '123', CREATED_TAG: '2.13.2', COVERAGE_LINES: '95', COVERAGE_BRANCHES: '81',
+  GITHUB_TOKEN: 'test-only' };
 const original = { sha: 'b'.repeat(40), encoding: 'base64',
-  content: Buffer.from('# Project\nold <!-- COVERAGE_BADGE -->\nOther content\n').toString('base64') };
+  content: Buffer.from('# Project\nold <!-- COVERAGE_LINES_BADGE -->\nold <!-- COVERAGE_BRANCHES_BADGE -->\nOther content\n').toString('base64') };
 
 function fixture(options = {}) {
   const calls = [];
@@ -22,7 +23,7 @@ function fixture(options = {}) {
     } else if (route === 'git/ref/heads/main') data = { object: { sha: options.advanced ? 'd'.repeat(40) : env.GITHUB_SHA } };
     else if (route === `contents/README.md?ref=${env.GITHUB_SHA}`) data = original;
     else if (route.startsWith('contents/README.md?ref=')) data = {
-      content: options.modified ? original.content : badgePayload(original, '95').content };
+      content: options.modified ? original.content : badgePayload(original, '95', '81').content };
     else if (route.startsWith('compare/')) data = { status: 'ahead', ahead_by: 1,
       files: [{ filename: options.unrelated ? 'other.txt' : 'README.md' }] };
     else if (route.startsWith('git/commits/') && init.method === 'GET') data = { tree: { sha: 'tree-base' } };
@@ -55,6 +56,8 @@ test('creates only a README commit on a new branch and an outros PR without merg
   assert.equal((pr.body.match(/- \[x\]/g) || []).length, 1);
   assert.ok(pr.body.includes(env.GITHUB_SHA));
   assert.ok(pr.body.includes('/actions/runs/123'));
+  assert.match(pr.body, /Issue vinculada: Relates to #871/);
+  assert.match(pr.body, /linhas \*\*95%\*\* e branches \*\*81%\*\*/);
   assert.doesNotMatch(JSON.stringify(writes), /\/merge|refs\/heads\/main/);
 });
 
@@ -80,9 +83,9 @@ test('does not publish an older measurement when main advanced', async () => {
 });
 
 test('invalid coverage and API permission failures stop before creating refs', async () => {
-  for (const settings of [{ percentage: '101' }, { fail: 'git/ref/heads/main' }, { fail: 'git/blobs' }]) {
+  for (const settings of [{ percentage: '101' }, { percentage: '' }, { fail: 'git/ref/heads/main' }, { fail: 'git/blobs' }]) {
     const mock = fixture(settings);
-    await assert.rejects(updateBadge({ ...env, COVERAGE_PERCENTAGE: settings.percentage || '95' }, mock.request));
+    await assert.rejects(updateBadge({ ...env, COVERAGE_BRANCHES: settings.percentage ?? '81' }, mock.request));
     assert.ok(!mock.calls.some(call => call.route === 'git/refs'));
   }
 });
@@ -91,7 +94,7 @@ test('unchanged badge does not open a PR', async () => {
   const mock = fixture();
   const request = async (url, init) => {
     if (url.endsWith(`contents/README.md?ref=${env.GITHUB_SHA}`))
-      return { ok: true, status: 200, json: async () => ({ ...original, content: badgePayload(original, '95').content }) };
+      return { ok: true, status: 200, json: async () => ({ ...original, content: badgePayload(original, '95', '81').content }) };
     return mock.request(url, init);
   };
   assert.deepEqual(await updateBadge(env, request), { unchanged: true });

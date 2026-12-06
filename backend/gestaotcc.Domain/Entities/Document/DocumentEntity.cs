@@ -16,6 +16,7 @@ public class DocumentEntity
     public long TccId { get; set; }
     public ICollection<SignatureEntity> Signatures { get; set; } = null!;
     public string FileName { get; set; } = string.Empty;
+    public string? FileHash { get; set; }
     
     public DocumentEntity() { }
 

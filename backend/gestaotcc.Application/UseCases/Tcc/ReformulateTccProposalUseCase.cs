@@ -41,7 +41,16 @@ public class ReformulateTccProposalUseCase(
             return ResultPattern<string>.FailureResult("Apenas propostas recusadas podem ser reformuladas", 409);
         }
 
-        foreach (var member in tcc.UserTccs.Where(x => x.Profile.Role == "STUDENT"))
+        var advisorLink = tcc.UserTccs.FirstOrDefault(member => member.Profile.Role is "ADVISOR" or "COORDINATOR" or "SUPERVISOR");
+        var advisor = data.AdvisorId is long advisorId
+            ? await userGateway.FindById(advisorId)
+            : advisorLink?.User;
+        var students = tcc.UserTccs.Where(member => member.Profile.Role == "STUDENT").ToList();
+        if (advisor is null || !ProposalAdvisorPolicy.CanBeAssigned(tcc, advisor, students) ||
+            ProposalAdvisorPolicy.EligibleProfile(advisor, studentUserTcc.User.CampiCourseId) is not { } advisorProfile)
+            return ResultPattern<string>.FailureResult("Selecione um orientador ativo do mesmo campus e curso, sem vínculo como estudante da proposta.", 400);
+
+        foreach (var member in students)
         {
             var existing = await tccGateway.FindAllTccByFilter(new TccFilterDTO(member.UserId, null), 0);
             if (existing != null && existing.Any(x => x.Id != tccId && ProposalParticipantsUseCase.Active(x)))
@@ -60,41 +69,30 @@ public class ReformulateTccProposalUseCase(
         tcc.Step = StepTccType.PROPOSAL_REGISTRATION.ToString();
         tcc.RejectionReason = null;
 
-        if (data.AdvisorId.HasValue && data.AdvisorId.Value > 0)
+        if (advisorLink?.UserId != advisor.Id || advisorLink.Profile.Role != "ADVISOR")
         {
-            var newAdvisor = await userGateway.FindById(data.AdvisorId.Value);
-            if (newAdvisor != null && newAdvisor.Profile.Any(p => p.Role == RoleType.ADVISOR.ToString() || p.Role == RoleType.COORDINATOR.ToString() || p.Role == RoleType.SUPERVISOR.ToString()))
-            {
-                var existingAdvisorUt = tcc.UserTccs.FirstOrDefault(ut => ut.Profile.Role == RoleType.ADVISOR.ToString() || ut.Profile.Role == RoleType.COORDINATOR.ToString() || ut.Profile.Role == RoleType.SUPERVISOR.ToString());
-                if (existingAdvisorUt != null)
-                {
-                    tcc.UserTccs.Remove(existingAdvisorUt);
-                }
-
-                var advisorProfile = newAdvisor.Profile.First(p => p.Role == RoleType.ADVISOR.ToString() || p.Role == RoleType.COORDINATOR.ToString() || p.Role == RoleType.SUPERVISOR.ToString());
-                tcc.UserTccs.Add(new UserTccEntityBuilder()
-                    .WithTcc(tcc)
-                    .WithUser(newAdvisor)
-                    .WithProfile(advisorProfile)
-                    .WithBindingDate(DateTime.UtcNow)
-                    .Build());
-            }
+            if (advisorLink is not null) tcc.UserTccs.Remove(advisorLink);
+            tcc.UserTccs.Add(new UserTccEntityBuilder()
+                .WithTcc(tcc)
+                .WithUser(advisor)
+                .WithProfile(advisorProfile)
+                .WithBindingDate(DateTime.UtcNow)
+                .Build());
         }
 
         await tccGateway.Update(tcc);
         logger.LogInformation("Proposta de TCC {TccId} reformulada e reenviada com sucesso.", tccId);
 
-        var advisorUt = tcc.UserTccs.FirstOrDefault(ut => ut.Profile.Role == RoleType.ADVISOR.ToString() || ut.Profile.Role == RoleType.COORDINATOR.ToString() || ut.Profile.Role == RoleType.SUPERVISOR.ToString());
-        if (advisorUt?.User != null && tcc.ParticipantInvitations.Count == 0)
+        if (tcc.ParticipantInvitations.Count == 0)
         {
             try
             {
-                var emailDto = EmailFactory.CreateSendEmailDTO(advisorUt.User, "ADD-USER-TCC");
+                var emailDto = EmailFactory.CreateSendEmailDTO(advisor, "ADD-USER-TCC");
                 await emailGateway.Send(emailDto);
             }
             catch (Exception ex)
             {
-                logger.LogWarning("Erro ao enviar e-mail de reformulação para o orientador {AdvisorEmail}: {ErrorMessage}", advisorUt.User.Email, ex.Message);
+                logger.LogWarning("Erro ao enviar e-mail de reformulação para o orientador {AdvisorEmail}: {ErrorMessage}", advisor.Email, ex.Message);
             }
         }
 

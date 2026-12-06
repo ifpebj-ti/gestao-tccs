@@ -119,17 +119,24 @@ public class SignatureControllerTests
     [Fact]
     public async Task DownloadHtml_RequiresCampusAndReturnsRenderedPdfForAnAccessibleDocument()
     {
-        var input = new DownloadDocumentHtmlInputModel(TccId, DocumentId, "56", Html);
+        var input = new DownloadDocumentHtmlInputModel(TccId, DocumentId, "56", Fields: []);
         _pdf.ConvertHtmlToPdf(Html).Returns(Pdf);
 
         var unauthorized = await Controller(campus: null).DownloadDocumentHtml(input, null!);
         Assert.IsType<UnauthorizedResult>(unauthorized);
         await _pdf.DidNotReceive().ConvertHtmlToPdf(Arg.Any<string>());
-        var response = await Controller().DownloadDocumentHtml(input, DownloadDocument(FindDocument()));
+        var controller = Controller();
+        var tcc = Tcc();
+        tcc.Documents.Single().Signatures.Clear();
+        _tccs.FindTccById(TccId).Returns(tcc);
+        var find = FindDocument();
+        find.Execute(TccId, DocumentId, StudentId, CampusId, true)
+            .Returns(ResultPattern<FindDocumentDTO>.SuccessResult(new(Html, true)));
+        var response = await controller.DownloadDocumentHtml(input, DownloadDocument(find));
 
         var file = Assert.IsType<FileContentResult>(response);
         Assert.Equal(Pdf, file.FileContents);
-        Assert.Equal("assinatura.pdf", file.FileDownloadName);
+        Assert.Equal("Anexo.pdf", file.FileDownloadName);
         await _pdf.Received(1).ConvertHtmlToPdf(Html);
     }
 
@@ -139,9 +146,17 @@ public class SignatureControllerTests
         var controller = Controller();
         _tccs.FindTccById(TccId).Returns(Tcc(), (TccEntity?)null);
 
-        var response = await controller.DownloadDocumentHtml(new(TccId, DocumentId, "", Html), DownloadDocument(FindDocument()));
+        var response = await controller.DownloadDocumentHtml(new(TccId, DocumentId, "", Fields: []), DownloadDocument(FindDocument()));
 
         Assert.IsType<NotFoundObjectResult>(response);
+        await _pdf.DidNotReceive().ConvertHtmlToPdf(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task DownloadHtmlRejectsBrowserProvidedTemplate()
+    {
+        var response = await Controller().DownloadDocumentHtml(new(TccId, DocumentId, "56", Html), null!);
+        Assert.IsType<BadRequestObjectResult>(response);
         await _pdf.DidNotReceive().ConvertHtmlToPdf(Arg.Any<string>());
     }
 

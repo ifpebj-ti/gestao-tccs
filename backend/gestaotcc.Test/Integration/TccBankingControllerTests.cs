@@ -29,12 +29,14 @@ public class TccBankingControllerTests
     [InlineData("missing-token", typeof(BadRequestObjectResult), 400)]
     [InlineData("unknown-token", typeof(UnauthorizedObjectResult), 401)]
     [InlineData("internal-examiner", typeof(ForbidResult), null)]
+    [InlineData("before-defense", typeof(ObjectResult), 409)]
     [InlineData("storage-error", typeof(ObjectResult), 500)]
     [InlineData("available", typeof(OkObjectResult), 200)]
     public async Task EvaluateExternal_MapsOutcomeAndSavesOnlyAnEligibleEvaluation(
         string scenario, Type resultType, int? status)
     {
         var member = Member("Examinador Externo");
+        if (scenario != "before-defense") member.TokenExpiryDate = DateTime.UtcNow.AddHours(1);
         var token = scenario == "missing-token" ? "" : Invite;
         if (scenario == "internal-examiner") member.UserId = UserId;
         if (scenario != "unknown-token") _tccs.FindBankingMemberByToken(Invite).Returns(member);

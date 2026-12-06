@@ -272,15 +272,21 @@ test('failure of the second registry write is propagated instead of claiming ato
   }
 });
 
-test('badge changes only its marker line and preserves the current README blob SHA', () => {
-  const content = '# Conteúdo atualizado\nOutra alteração já mergeada.\nold <!-- COVERAGE_BADGE -->\nFim.\n';
+test('badges change only their marker lines and preserve the current README blob SHA', () => {
+  const content = '# Conteúdo atualizado\nOutra alteração já mergeada.\nold <!-- COVERAGE_LINES_BADGE -->\nold <!-- COVERAGE_BRANCHES_BADGE -->\nFim.\n';
   const original = { sha: 'c'.repeat(40), encoding: 'base64', content: Buffer.from(content).toString('base64') };
-  const payload = badgePayload(original, '14');
+  const payload = badgePayload(original, '95', '81');
   assert.equal(payload.sha, original.sha);
-  assert.equal(Buffer.from(payload.content, 'base64').toString('utf8'), content.replace('old <!-- COVERAGE_BADGE -->',
-    '![Coverage](https://img.shields.io/badge/Coverage-14%25-brightgreen) <!-- COVERAGE_BADGE -->'));
-  assert.throws(() => badgePayload(original, '101'));
-  assert.throws(() => badgePayload({ ...original, content: Buffer.from('No marker').toString('base64') }, '14'));
+  assert.equal(Buffer.from(payload.content, 'base64').toString('utf8'), content
+    .replace('old <!-- COVERAGE_LINES_BADGE -->',
+      '![Coverage lines](https://img.shields.io/badge/coverage--lines-95%25-blue) <!-- COVERAGE_LINES_BADGE -->')
+    .replace('old <!-- COVERAGE_BRANCHES_BADGE -->',
+      '![Coverage branches](https://img.shields.io/badge/coverage--branches-81%25-blue) <!-- COVERAGE_BRANCHES_BADGE -->'));
+  assert.throws(() => badgePayload(original, '101', '81'));
+  assert.throws(() => badgePayload(original, '95', '81.1'));
+  for (const markers of [content.replace('<!-- COVERAGE_LINES_BADGE -->', ''), content + 'old <!-- COVERAGE_LINES_BADGE -->\n']) {
+    assert.throws(() => badgePayload({ ...original, content: Buffer.from(markers).toString('base64') }, '95', '81'));
+  }
 });
 
 test('release please uses an existing numeric version and opens the release PR without publishing it', () => {
@@ -337,6 +343,9 @@ test('only the administrative badge failure is non-blocking; release and webhook
   assert.equal((workflow.match(/continue-on-error:/g) || []).length, 1);
   assert.doesNotMatch(joint.replace(badge, ''), /always\(\)|continue-on-error/);
   assert.match(badge, /node scripts\/badge-pull-request.cjs/);
+  assert.match(badge, /GITHUB_TOKEN: \$\{\{ steps.app-token.outputs.token \}\}/);
+  assert.match(badge, /COVERAGE_LINES: \$\{\{ needs.quality.outputs.coverage_lines \}\}/);
+  assert.match(badge, /COVERAGE_BRANCHES: \$\{\{ needs.quality.outputs.coverage_branches \}\}/);
   assert.doesNotMatch(badge, /gh api --method PUT/);
   assert.ok(joint.indexOf('promote-release') < joint.indexOf('Upload Code Coverage Badge'));
   assert.ok(joint.indexOf('Upload Code Coverage Badge') < joint.indexOf('PORTAINER_WEBHOOK_BACKEND'));

@@ -4,7 +4,7 @@ import { isValidDate } from '@/lib/date';
 const required = (label: string) =>
   z.string().trim().min(1, `${label} é obrigatório.`);
 export const campusSchema = z.object({
-  name: required('Nome'),
+  name: required('Nome').max(100),
   city: required('Cidade').max(100)
 });
 export const courseSchema = z.object({

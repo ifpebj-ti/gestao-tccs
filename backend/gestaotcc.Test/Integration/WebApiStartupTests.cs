@@ -47,6 +47,13 @@ public class WebApiStartupTests
                 using var refused = await client.SendAsync(unknownHost);
                 Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
                 Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/Home")).StatusCode);
+                using var malformed = new StringContent("{\"email\":{}}", System.Text.Encoding.UTF8, "application/json");
+                using var invalid = await client.PostAsync("/api/Auth/login", malformed);
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+                var problem = await invalid.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(invalid.Headers.GetValues("X-Correlation-Id").Single(), problem.GetProperty("correlationId").GetString());
+                Assert.False(problem.TryGetProperty("errors", out _));
+                Assert.False(problem.TryGetProperty("traceId", out _));
 
                 using var login = await client.PostAsJsonAsync("/api/Auth/login", new
                 {

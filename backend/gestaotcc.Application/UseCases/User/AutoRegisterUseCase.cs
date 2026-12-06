@@ -5,9 +5,11 @@ using gestaotcc.Application.UseCases.AccessCode;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.DocumentType;
+using gestaotcc.Domain.Entities.TccInvite;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Enums;
 using gestaotcc.Domain.Errors;
+using gestaotcc.Domain.Exceptions;
 
 namespace gestaotcc.Application.UseCases.User;
 
@@ -22,19 +24,22 @@ public class AutoRegisterUseCase(
     IBcryptGateway bcryptGateway,
     IAppLoggerGateway<AutoRegisterUseCase> logger)
 {
-    public async Task<ResultPattern<UserEntity>> Execute(AutoRegisterDTO data, string combination)
+    public async Task<ResultPattern<UserEntity>> Execute(AutoRegisterDTO data, string combination,
+        Func<TccInviteEntity, bool> validateInvitation)
     {
         logger.LogInformation("Iniciando auto cadastro para o e-mail: {UserEmail}", data.Email);
-        var user = await userGateway.FindByEmail(data.Email);
+        var normalizedEmail = data.Email.Trim().ToLowerInvariant();
+        var user = await userGateway.FindByEmail(normalizedEmail);
         if (user is not null)
         {
-            logger.LogError("Estudante com o e-mail: {UserEmail} já cadastrado", data.Email);
+            logger.LogError("Estudante com o e-mail: {UserEmail} já cadastrado", normalizedEmail);
             return ResultPattern<UserEntity>.FailureResult("Estudante já cadastrado no sistema", 409);
         }
         
-        var userInvite = await tccGateway.FindInviteTccByEmail(data.Email);
+        var userInvite = await tccGateway.FindInviteTccByEmail(normalizedEmail);
         
-        if (userInvite is null || userInvite.IsValidCode || userInvite.ExpirationDate < DateTime.UtcNow)
+        if (userInvite is null || userInvite.IsValidCode || userInvite.ExpirationDate < DateTime.UtcNow ||
+            !validateInvitation(userInvite))
         {
             logger.LogWarning("Falha no auto cadastro: Código de convite não verificado ou expirado para {UserEmail}", data.Email);
             return ResultPattern<UserEntity>.FailureResult("Código de verificação não validado ou expirado.", 403);
@@ -59,14 +64,23 @@ public class AutoRegisterUseCase(
         var profile = await profileGateway.FindByRole(expandedProfileRoles);
         var accessCode = createAccessCodeUseCase.Execute(combination).Data;
 
-        string? hashedPassword = !string.IsNullOrWhiteSpace(data.Password)
-            ? bcryptGateway.GenerateHashPassword(data.Password)
-            : null;
+        var initialPassword = !string.IsNullOrWhiteSpace(data.Password)
+            ? data.Password
+            : PasswordHelper.GenerateRandomPassword();
+        var hashedPassword = bcryptGateway.GenerateHashPassword(initialPassword);
 
         logger.LogInformation("Criando nova entidade de usuário para {UserEmail}...", data.Email);
         var newStudent = UserFactory.CreateUser(data, profile, campiCourse, accessCode, hashedPassword);
         
-        await userGateway.Save(newStudent);
+        try
+        {
+            await userGateway.Save(newStudent);
+        }
+        catch (DuplicateEmailException ex)
+        {
+            logger.LogWarning("Falha no auto cadastro por unicidade de e-mail {UserEmail}: {Message}", normalizedEmail, ex.Message);
+            return ResultPattern<UserEntity>.FailureResult(ex.Message, 409);
+        }
         logger.LogInformation("Usuário {UserEmail} salvo com sucesso no banco de dados. Novo UserId: {UserId}",
             newStudent.Email, newStudent.Id);
         

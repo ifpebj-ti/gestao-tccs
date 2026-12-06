@@ -30,8 +30,8 @@ public class ReformulateTccProposalUseCaseTests
     public async Task Execute_ShouldReturnSuccess_WhenStudentReformulatesRejectedProposal()
     {
         // Arrange
-        var advisor = new UserEntity { Id = 10, Name = "Advisor", Email = "adv@ifpe.edu.br", Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.ADVISOR.ToString() } } };
-        var student = new UserEntity { Id = 1, Name = "Student", Email = "stu@ifpe.edu.br", Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.STUDENT.ToString() } } };
+        var advisor = new UserEntity { Id = 10, Name = "Advisor", Email = "adv@ifpe.edu.br", CampiCourseId = 7, Status = "ACTIVE", Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.ADVISOR.ToString() } } };
+        var student = new UserEntity { Id = 1, Name = "Student", Email = "stu@ifpe.edu.br", CampiCourseId = 7, Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.STUDENT.ToString() } } };
 
         var tcc = new TccEntity
         {
@@ -64,6 +64,30 @@ public class ReformulateTccProposalUseCaseTests
         Assert.Equal(StatusTccType.PENDING_APPROVAL.ToString(), tcc.Status);
         Assert.Null(tcc.RejectionReason);
         await _tccGateway.Received(1).Update(tcc);
+    }
+
+    [Fact]
+    public async Task ExecuteRejectsTheStudentAsReplacementAdvisorBeforeChangingTheProposal()
+    {
+        var student = new UserEntity
+        {
+            Id = 1, CampiCourseId = 7, Status = "ACTIVE",
+            Profile = [new() { Role = "STUDENT" }, new() { Role = "ADVISOR" }]
+        };
+        var tcc = new TccEntity
+        {
+            Id = 5, Title = "Título original", Status = "REJECTED",
+            UserTccs = [new() { User = student, UserId = student.Id, Profile = student.Profile.First() }]
+        };
+        _userGateway.FindById(student.Id).Returns(student);
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+
+        var result = await _useCase.Execute(tcc.Id, new("Novo título", "Novo resumo", student.Id), student.Id);
+
+        Assert.Equal(400, result.ErrorDetails?.Status);
+        Assert.Equal("Título original", tcc.Title);
+        Assert.Equal("REJECTED", tcc.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
     }
 
     [Fact]

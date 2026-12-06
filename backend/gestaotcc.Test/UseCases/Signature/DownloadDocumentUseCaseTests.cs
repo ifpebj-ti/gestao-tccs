@@ -150,11 +150,11 @@ public class DownloadDocumentUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_HtmlOverload_ShouldReturnNotFound_WhenTccNotFound()
+    public async Task PrepareReturnsNotFoundWhenTccDoesNotExist()
     {
         _tccGateway.FindTccById(1).Returns((TccEntity?)null);
 
-        var result = await _useCase.Execute(1, 10, "<html></html>");
+        var result = await _useCase.Prepare(1, 10, null, 1, []);
 
         Assert.True(result.IsFailure);
         Assert.Equal(404, result.ErrorDetails?.Status);
@@ -162,12 +162,12 @@ public class DownloadDocumentUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_HtmlOverload_ShouldReturnNotFound_WhenDocumentNotFound()
+    public async Task PrepareReturnsNotFoundWhenDocumentDoesNotExist()
     {
         var tcc = new TccEntity { Id = 1, Documents = new List<DocumentEntity>() };
         _tccGateway.FindTccById(1).Returns(tcc);
 
-        var result = await _useCase.Execute(1, 10, "<html></html>");
+        var result = await _useCase.Prepare(1, 10, null, 1, []);
 
         Assert.True(result.IsFailure);
         Assert.Equal(404, result.ErrorDetails?.Status);
@@ -175,25 +175,27 @@ public class DownloadDocumentUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_HtmlOverload_ShouldConvertHtmlToPdf_AndReturnSuccess()
+    public async Task PrepareConvertsTheOfficialTemplateWithEncodedFormValues()
     {
         var document = new DocumentEntity
         {
             Id = 10,
             FileName = "anexo_assinado",
             DocumentType = new Domain.Entities.DocumentType.DocumentTypeEntity { Name = "Anexo" },
-            Signatures = new List<SignatureEntity> { new() { Id = 1, UserId = 1 } }
+            Signatures = []
         };
         var tcc = new TccEntity { Id = 1, Documents = new List<DocumentEntity> { document } };
         _tccGateway.FindTccById(1).Returns(tcc);
 
         var pdfBytes = new byte[] { 9, 8, 7 };
-        _iTextGateway.ConvertHtmlToPdf("<html>conteudo</html>").Returns(pdfBytes);
+        _findDocumentUseCase.Execute(1, 10, null, 1, true)
+            .Returns(ResultPattern<FindDocumentDTO>.SuccessResult(new("<html>conteudo <textarea></textarea></html>", true)));
+        _iTextGateway.ConvertHtmlToPdf("<html>conteudo &lt;input&gt;</html>").Returns(pdfBytes);
 
-        var result = await _useCase.Execute(1, 10, "<html>conteudo</html>");
+        var result = await _useCase.Prepare(1, 10, null, 1, ["<input>"]);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("anexo_assinado.pdf", result.Data.FileName);
+        Assert.Equal("Anexo.pdf", result.Data.FileName);
         Assert.Equal(pdfBytes, result.Data.File);
     }
 }

@@ -2,7 +2,7 @@ import { SubmitHandler, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema, LoginSchemaType } from '@/app/schemas/loginSchema';
 import { toast } from 'react-toastify';
-import Cookies from 'js-cookie';
+import { apiFetch, storeBrowserSession } from '@/lib/apiSession';
 import { useRouter } from 'next/navigation';
 import { env } from 'next-runtime-env';
 
@@ -19,7 +19,7 @@ export function useLogin() {
 
   const submitForm: SubmitHandler<LoginSchemaType> = async (data) => {
     try {
-      const response = await fetch(`${API_URL}/Auth/login`, {
+      const response = await apiFetch(`${API_URL}/Auth/session/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -34,13 +34,12 @@ export function useLogin() {
         const contentType = response.headers.get('content-type');
         if (contentType && contentType.includes('application/json')) {
           const result = await response.json();
-          toast.success('Login realizado com sucesso!');
-          const token = result.accessToken;
-
-          if (token) {
-            Cookies.set('token', token, { expires: 1 }); // Define o cookie para expirar em 1 dia
-            push('/homePage');
+          if (typeof result.session !== 'string' || !storeBrowserSession(result.session)) {
+            toast.error('Não foi possível iniciar a sessão.');
+            return;
           }
+          toast.success('Login realizado com sucesso!');
+          push('/homePage');
         } else {
           toast.success('Login realizado com sucesso!');
         }

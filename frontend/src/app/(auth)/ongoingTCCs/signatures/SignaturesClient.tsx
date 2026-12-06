@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { PageState } from '@/components/layout/PageState';
 
 import { SectionTitle } from '@/components/layout/SectionTitle';
@@ -56,16 +58,20 @@ export default function SignaturesClient() {
   interface WorkflowResponse {
     tccId: number;
     step: number;
+    canAdvanceDevelopment?: boolean;
     signatures: Signature[];
   }
 
   const [title, setTitle] = useState('');
   const [data, setData] = useState<WorkflowResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [advancing, setAdvancing] = useState(false);
+  const [workflowRevision, setWorkflowRevision] = useState(0);
   const [cancellationRequested, setCancellationRequested] = useState(false);
   const searchParams = useSearchParams();
 
   const tccId = Number(searchParams.get('id'));
+  const canAdvanceDevelopment = data?.tccId === tccId && data.canAdvanceDevelopment;
 
   useEffect(() => {
     const token = Cookies.get('token');
@@ -76,7 +82,7 @@ export default function SignaturesClient() {
 
     const fetchWorkflow = async () => {
       try {
-        const res = await fetch(`${API_URL}/Tcc/workflow?tccId=${tccId}`, {
+        const res = await apiFetch(`${API_URL}/Tcc/workflow?tccId=${tccId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Erro ao buscar workflow do TCC.');
@@ -91,7 +97,7 @@ export default function SignaturesClient() {
 
     const fetchTccDetails = async () => {
       try {
-        const res = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+        const res = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Erro ao buscar detalhes do TCC.');
@@ -107,7 +113,32 @@ export default function SignaturesClient() {
       fetchWorkflow();
       fetchTccDetails();
     }
-  }, [tccId, API_URL]);
+  }, [tccId, API_URL, workflowRevision]);
+
+  const advanceDevelopment = async () => {
+    const token = Cookies.get('token');
+    if (!token || !canAdvanceDevelopment || advancing) return;
+
+    setAdvancing(true);
+    try {
+      const response = await apiFetch(`${API_URL}/Tcc/${tccId}/workflow/advance-development`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) {
+        toast.error(response.status === 409
+          ? 'A etapa mudou ou ainda tem pendências. Confira o fluxo atualizado.'
+          : 'Não foi possível avançar a etapa do TCC.');
+      } else {
+        toast.success('Etapa avançada com sucesso.');
+      }
+      setWorkflowRevision(revision => revision + 1);
+    } catch {
+      toast.error('Não foi possível avançar a etapa do TCC.');
+    } finally {
+      setAdvancing(false);
+    }
+  };
 
   return (
     <div>
@@ -120,6 +151,17 @@ export default function SignaturesClient() {
       <SectionTitle className="md:mt-6 mb-4">
         Documentos e Assinaturas
       </SectionTitle>
+
+      {canAdvanceDevelopment && (
+        <button
+          type="button"
+          className="mb-4 rounded bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+          disabled={advancing}
+          onClick={advanceDevelopment}
+        >
+          {advancing ? 'Avançando...' : 'Avançar para preparação da apresentação'}
+        </button>
+      )}
 
       {loading ? (
         <PageState loading>Carregando documentos...</PageState>

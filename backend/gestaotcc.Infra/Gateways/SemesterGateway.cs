@@ -45,4 +45,9 @@ public class SemesterGateway(AppDbContext context) : ISemesterGateway
             await context.SaveChangesAsync();
         }
     }
+
+    public async Task<bool> HasDependents(long semesterId)
+    {
+        return await context.Tccs.AnyAsync(t => t.SemesterId == semesterId);
+    }
 }

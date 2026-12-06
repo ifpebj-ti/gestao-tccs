@@ -1,5 +1,6 @@
 using System.IO;
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.Helpers;
 using gestaotcc.Application.UseCases.Signature;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.Domain.Dtos.User;
@@ -13,6 +14,7 @@ using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Entities.UserTcc;
 using gestaotcc.Domain.Enums;
 using gestaotcc.Domain.Errors;
+using gestaotcc.Domain.Exceptions;
 using iText.Kernel.Pdf;
 using NSubstitute;
 
@@ -1177,6 +1179,75 @@ public class SignSignatureUseCaseTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldBindSha256FileHashToDocument_WhenSignatureSucceeds()
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        var pdfBytes = CreateSignedPdfBytes("ANEXO IX");
+        var expectedHash = DocumentIntegrityHelper.ComputeSha256(pdfBytes);
+
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { document.DocumentType });
+        _storageGateway.Send(document.FileName, Arg.Any<byte[]>(), "application/pdf").Returns(Task.CompletedTask);
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, pdfBytes, 1, "application/pdf", "ANEXO IX.pdf"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expectedHash, document.FileHash);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldRejectUploadWithoutPdfMagicHeader()
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        var fakeBytes = "NOT-A-PDF"u8.ToArray();
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, fakeBytes, 1, "application/pdf", "ANEXO IX.pdf"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        await _storageGateway.DidNotReceive().Send(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldInvokeAtomicLock_WhenProposalGatewayIsProvided()
+    {
+        var proposals = Substitute.For<IProposalGateway>();
+        proposals.Atomic(Arg.Any<Func<Task<ResultPattern<string>>>>())
+            .Returns(call => call.Arg<Func<Task<ResultPattern<string>>>>()());
+
+        var useCase = new SignSignatureUseCase(_documentTypeGateway, _tccGateway, _storageGateway, _emailGateway, _userGateway, _logger, proposals);
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { document.DocumentType });
+        _storageGateway.Send(document.FileName, Arg.Any<byte[]>(), "application/pdf").Returns(Task.CompletedTask);
+
+        var result = await useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, CreateSignedPdfBytes("ANEXO IX"), 1, "application/pdf", "ANEXO IX.pdf"));
+
+        Assert.True(result.IsSuccess);
+        await proposals.Received(1).Atomic(Arg.Any<Func<Task<ResultPattern<string>>>>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldReturn409AndSkipStorage_WhenDuplicateSignatureExceptionIsThrown()
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { document.DocumentType });
+        _tccGateway.Update(tcc).Returns(Task.FromException(new DuplicateSignatureException()));
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, CreateSignedPdfBytes("ANEXO IX"), 1, "application/pdf", "ANEXO IX.pdf"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        await _storageGateway.DidNotReceive().Send(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<bool>());
     }
 
     private static byte[] CreateSignedPdfBytes(string text = "DOC")

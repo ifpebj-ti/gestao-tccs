@@ -16,7 +16,13 @@ public class DeleteSemesterUseCase(ISemesterGateway semesterGateway, IAppLoggerG
             return ResultPattern<bool>.FailureResult("Semestre não encontrado.", 404);
         }
 
-        // TODO: Verificar se há TCCs vinculados antes de deletar, ou deixar o SetNull do EF agir.
+        if (await semesterGateway.HasDependents(id))
+        {
+            logger.LogWarning("Exclusão de semestre {SemesterId} bloqueada pois existem TCCs vinculados.", id);
+            return ResultPattern<bool>.FailureResult(
+                "Não é possível excluir o semestre pois existem TCCs vinculados a ele.", 409);
+        }
+
         await semesterGateway.Delete(id);
 
         logger.LogInformation("Semestre excluído com sucesso");

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useCallback, useEffect, useState } from 'react';
 import Cookies from 'js-cookie';
 import { env } from 'next-runtime-env';
@@ -40,7 +42,7 @@ export function usePendingInternalBankingEvaluations(enabled = true) {
     }
 
     try {
-      const response = await fetch(`${apiUrl}/Tcc/banking/pending-evaluations`, {
+      const response = await apiFetch(`${apiUrl}/Tcc/banking/pending-evaluations`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store'
       });

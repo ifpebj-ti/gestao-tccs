@@ -1,6 +1,5 @@
 using gestaotcc.Domain.Exceptions;
 using gestaotcc.WebApi.Validators;
-using Microsoft.AspNetCore.Mvc;
 
 namespace gestaotcc.WebApi.Config;
 
@@ -21,15 +20,9 @@ public class GlobalExceptionHandler(RequestDelegate next, ILogger<GlobalExceptio
             logger.LogWarning("Falha de requisição {TraceId}, status {Status}, tipo {ErrorType}.",
                 context.TraceIdentifier, status, error.GetType().Name);
             context.Response.StatusCode = status;
-            context.Response.Headers.CacheControl = "no-store";
-            var problem = new ProblemDetails
-            {
-                Title = status >= 500 ? "Erro interno" : "Requisição inválida",
-                Detail = status >= 500 ? "Não foi possível concluir a operação. Informe o identificador de atendimento."
-                    : error is ValidatorException or FluentValidation.ValidationException or DomainException ? error.Message : "Verifique os dados enviados.",
-                Status = status, Instance = context.Request.Path
-            };
-            problem.Extensions["traceId"] = context.TraceIdentifier;
+            var detail = status >= 500 ? "Não foi possível concluir a operação. Informe o identificador de atendimento."
+                : error is ValidatorException or FluentValidation.ValidationException or DomainException ? error.Message : "Verifique os dados enviados.";
+            var problem = ApiErrors.Create(context, status, detail, logger);
             await context.Response.WriteAsJsonAsync(problem, options: (System.Text.Json.JsonSerializerOptions?)null,
                 contentType: "application/problem+json", cancellationToken: context.RequestAborted);
         }

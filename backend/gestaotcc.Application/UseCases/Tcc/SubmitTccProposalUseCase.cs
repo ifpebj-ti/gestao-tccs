@@ -56,6 +56,9 @@ public class SubmitTccProposalUseCase(
             return ResultPattern<long>.FailureResult("UsuÃ¡rio nÃ£o possui permissÃ£o de discente", 403);
         }
 
+        if (data.AdvisorId == studentUserId)
+            return ResultPattern<long>.FailureResult("Um estudante não pode orientar a própria proposta.", 400);
+
         var advisor = await userGateway.FindById(data.AdvisorId);
         if (advisor is null)
         {
@@ -63,8 +66,8 @@ public class SubmitTccProposalUseCase(
             return ResultPattern<long>.FailureResult("Orientador nÃ£o encontrado", 404);
         }
 
-        var isAdvisor = advisor.Profile.Any(p => p.Role == RoleType.ADVISOR.ToString() || p.Role == RoleType.COORDINATOR.ToString() || p.Role == RoleType.SUPERVISOR.ToString());
-        if (!isAdvisor)
+        var advisorProfile = ProposalAdvisorPolicy.EligibleProfile(advisor, student.CampiCourseId);
+        if (advisorProfile is null)
         {
             logger.LogWarning("UsuÃ¡rio com Id {AdvisorId} nÃ£o possui perfil de orientador.", data.AdvisorId);
             return ResultPattern<long>.FailureResult("O usuÃ¡rio selecionado nÃ£o Ã© um orientador vÃ¡lido", 400);
@@ -89,6 +92,8 @@ public class SubmitTccProposalUseCase(
         {
             var participant = await userGateway.FindProposalParticipantByEmail(email.Trim().ToLowerInvariant());
             var normalizedEmail = email.Trim().ToLowerInvariant();
+            if (participant?.Id == advisor.Id || string.Equals(normalizedEmail, advisor.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                return ResultPattern<long>.FailureResult("O orientador não pode participar como estudante da proposta.", 400);
             if (!ProposalParticipantsUseCase.Eligible(student) || student.CampiCourseId == null ||
                 normalizedEmail == student.Email.Trim().ToLowerInvariant() || participant?.Id == studentUserId)
                 return ResultPattern<long>.FailureResult("Informe outro integrante e confira seu cadastro de curso.", 400);
@@ -102,8 +107,6 @@ public class SubmitTccProposalUseCase(
             }
             participants.Add((normalizedEmail, participant));
         }
-        var advisorProfile = advisor.Profile.First(p => p.Role == RoleType.ADVISOR.ToString() || p.Role == RoleType.COORDINATOR.ToString() || p.Role == RoleType.SUPERVISOR.ToString());
-
         var tcc = new TccEntityBuilder()
             .WithTitle(data.Title)
             .WithSummary(data.Summary)

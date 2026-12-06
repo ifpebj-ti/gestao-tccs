@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Cookies from 'js-cookie';
@@ -31,7 +33,7 @@ export function ChangePasswordForm() {
       return;
     }
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${env('NEXT_PUBLIC_API_URL')}/User/me/password`,
         {
           method: 'POST',

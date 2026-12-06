@@ -28,7 +28,7 @@ interface BankingSignaturesProps {
 
 export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignaturesProps) {
   const API_URL = env('NEXT_PUBLIC_API_URL');
-  const [downloadedDocs, setDownloadedDocs] = useState<Set<number>>(new Set());
+  const [documentProofs, setDocumentProofs] = useState<Record<number, string>>({});
   const [selectedFiles, setSelectedFiles] = useState<{ [key: number]: File | null }>({});
   const [isSubmitting, setIsSubmitting] = useState<{ [key: number]: boolean }>({});
 
@@ -40,6 +40,8 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
       });
       
       if (!res.ok) throw new Error('Erro ao baixar documento');
+      const proof = res.headers.get('X-Gradus-Document-Proof');
+      if (!proof) throw new Error('O servidor não emitiu o PDF oficial');
       
       const blob = await res.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
@@ -50,7 +52,8 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
       a.click();
       a.remove();
       
-      setDownloadedDocs(prev => new Set(prev).add(docId));
+      URL.revokeObjectURL(downloadUrl);
+      setDocumentProofs(prev => ({ ...prev, [docId]: proof }));
       toast.success('Documento baixado com sucesso!');
     } catch {
       toast.error('Erro ao baixar o documento.');
@@ -61,6 +64,11 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
     const file = selectedFiles[docId];
     if (!file) {
       toast.error('Selecione um arquivo PDF.');
+      return;
+    }
+    const proof = documentProofs[docId];
+    if (!proof) {
+      toast.error('Baixe o PDF oficial antes de enviá-lo assinado.');
       return;
     }
 
@@ -76,6 +84,7 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
       formData.append('TccId', tccId.toString());
       formData.append('DocumentId', docId.toString());
       formData.append('UserId', userId.toString());
+      formData.append('DocumentProof', proof);
 
       const res = await fetch(`${API_URL}/Signature`, {
         method: 'POST',
@@ -87,7 +96,8 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
         toast.success('Documento assinado enviado com sucesso!');
         onSuccess(); // Re-fetch the pending signatures to hide this doc
       } else {
-        toast.error('Erro ao enviar o documento assinado.');
+        const error = await res.json().catch(() => null);
+        toast.error(error?.detail ?? error?.message ?? 'Erro ao enviar o documento assinado.');
       }
     } catch {
       toast.error('Erro inesperado ao enviar o documento.');
@@ -111,7 +121,7 @@ export function BankingSignatures({ signatures, jwt, onSuccess }: BankingSignatu
           
           <div className="space-y-4">
             {sigGroup.documents.map(doc => {
-              const isDownloaded = downloadedDocs.has(doc.documentId);
+              const isDownloaded = Boolean(documentProofs[doc.documentId]);
               
               return (
                 <div key={doc.documentId} className="p-4 bg-gray-50 rounded-md border border-gray-100 flex flex-col gap-4">

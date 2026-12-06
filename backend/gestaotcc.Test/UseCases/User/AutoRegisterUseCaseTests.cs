@@ -91,7 +91,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -154,7 +154,7 @@ public class AutoRegisterUseCaseTests
         _emailGateway.Send(Arg.Any<gestaotcc.Domain.Dtos.Email.SendEmailDTO>()).Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -179,7 +179,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.FindByEmail(dto.Email).Returns(Task.FromResult<UserEntity?>(existingUser));
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -204,7 +204,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(null));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -237,7 +237,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(alreadyUsedInvite));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -268,7 +268,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(expiredInvite));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -307,7 +307,7 @@ public class AutoRegisterUseCaseTests
         _courseGateway.FindAllCampis().Returns(Task.FromResult(new List<gestaotcc.Domain.Entities.Campi.CampiEntity>()));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -360,7 +360,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -400,16 +400,17 @@ public class AutoRegisterUseCaseTests
 
         var studentProfile = new ProfileEntity { Id = 1, Role = "STUDENT" };
         _profileGateway.FindByRole(Arg.Any<List<string>>()).Returns(Task.FromResult(new List<ProfileEntity> { studentProfile }));
+        _bcryptGateway.GenerateHashPassword(Arg.Any<string>()).Returns("hashed_generated_password");
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
-        // Sem senha informada, o UserFactory gera uma senha temporária automática
-        _bcryptGateway.DidNotReceive().GenerateHashPassword(Arg.Any<string>());
-        Assert.False(string.IsNullOrWhiteSpace(result.Data?.Password));
+        // Sem senha informada, o AutoRegister gera e aplica hash na senha temporária
+        _bcryptGateway.Received(1).GenerateHashPassword(Arg.Is<string>(pwd => !string.IsNullOrWhiteSpace(pwd)));
+        Assert.Equal("hashed_generated_password", result.Data?.Password);
     }
 
     [Fact]
@@ -470,7 +471,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -548,7 +549,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -686,7 +687,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.FailureResult("Falha temporária de SMTP", 500)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);

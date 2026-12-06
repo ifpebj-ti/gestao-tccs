@@ -9,10 +9,18 @@ public class DeleteCampiUseCase(ICourseGateway courseGateway, IAppLoggerGateway<
     {
         logger.LogInformation("Iniciando a deleção do campus");
 
-        var campi = await courseGateway.FindCampiById(id);
+        var campi = await courseGateway.FindCampiForUpdate(id);
+
         if (campi == null)
         {
-            return ResultPattern<bool>.FailureResult("Campus não encontrado", 404);
+            return ResultPattern<bool>.FailureResult("Campus não encontrado.", 404);
+        }
+
+        if (await courseGateway.HasCampiDependents(id))
+        {
+            logger.LogWarning("Exclusão de campus {CampiId} bloqueada pois existem registros vinculados.", id);
+            return ResultPattern<bool>.FailureResult(
+                "Não é possível excluir o campus pois existem cursos ou usuários vinculados a ele.", 409);
         }
 
         await courseGateway.DeleteCampi(id);

@@ -1,5 +1,8 @@
+using gestaotcc.Application.UseCases;
 using gestaotcc.Application.UseCases.Course;
 using gestaotcc.Domain.Dtos.Course;
+using gestaotcc.WebApi.Validators;
+using gestaotcc.WebApi.Validators.Course;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,8 +18,12 @@ public class CourseController : ControllerBase
         [FromServices] CreateCourseUseCase createCourseUseCase,
         [FromBody] CreateCourseDTO dto)
     {
-        var result = await createCourseUseCase.Execute(dto);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        var validation = await new CreateCourseValidator().ValidateAsync(dto);
+        if (!validation.IsValid) throw new ValidatorException(validation.ToString());
+        var actorId = User.FindFirst("userId")?.Value;
+        if (actorId is null) return Unauthorized();
+        var result = await createCourseUseCase.Execute(dto, new AuditActor(actorId, HttpContext.TraceIdentifier));
+        if (result.IsFailure) return StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status400BadRequest, result.ErrorDetails);
         return Ok();
     }
 
@@ -27,8 +34,13 @@ public class CourseController : ControllerBase
         [FromRoute] long id,
         [FromBody] CreateCourseDTO dto)
     {
-        var result = await updateCourseUseCase.Execute(new UpdateCourseDTO(id, dto.Name, dto.Level));
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        var input = new UpdateCourseDTO(id, dto.Name, dto.Level);
+        var validation = await new UpdateCourseValidator().ValidateAsync(input);
+        if (!validation.IsValid) throw new ValidatorException(validation.ToString());
+        var actorId = User.FindFirst("userId")?.Value;
+        if (actorId is null) return Unauthorized();
+        var result = await updateCourseUseCase.Execute(input, new AuditActor(actorId, HttpContext.TraceIdentifier));
+        if (result.IsFailure) return StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status400BadRequest, result.ErrorDetails);
         return Ok();
     }
 
@@ -39,7 +51,15 @@ public class CourseController : ControllerBase
         [FromRoute] long id)
     {
         var result = await deleteCourseUseCase.Execute(id);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        if (!result.IsSuccess)
+        {
+            return result.ErrorDetails?.Status switch
+            {
+                404 => NotFound(result.ErrorDetails),
+                409 => Conflict(result.ErrorDetails),
+                _ => BadRequest(result.Message)
+            };
+        }
         return Ok();
     }
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -30,7 +32,7 @@ export function TccOverview({
     const controller = new AbortController();
     setLoadedStep(null);
     setFailed(false);
-    fetch(`${env('NEXT_PUBLIC_API_URL')}/Tcc/workflow?tccId=${id}`, {
+    apiFetch(`${env('NEXT_PUBLIC_API_URL')}/Tcc/workflow?tccId=${id}`, {
       headers: { Authorization: `Bearer ${Cookies.get('token')}` },
       signal: controller.signal
     })

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import React from 'react';
 import Cookies from 'js-cookie';
 import { toast } from 'react-toastify';
@@ -47,7 +49,7 @@ export function AddToCalendarButton({
     }
 
     try {
-      const response = await fetch(icsUrl, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await apiFetch(icsUrl, { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error('Falha ao baixar o calendário.');
 
       const url = URL.createObjectURL(await response.blob());

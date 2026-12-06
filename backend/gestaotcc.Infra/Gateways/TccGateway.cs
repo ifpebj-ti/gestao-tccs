@@ -4,8 +4,10 @@ using gestaotcc.Domain.Entities.Tcc;
 using gestaotcc.Domain.Entities.TccCancellation;
 using gestaotcc.Domain.Entities.TccInvite;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace gestaotcc.Infra.Gateways;
 
@@ -20,8 +22,20 @@ public class TccGateway(AppDbContext context) : ITccGateway
     public async Task Update(TccEntity tcc)
     {
         context.Tccs.Update(tcc);
-        await context.SaveChangesAsync();
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueSignatureViolation(ex))
+        {
+            throw new DuplicateSignatureException();
+        }
     }
+
+    private static bool IsUniqueSignatureViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg &&
+        pg.SqlState == PostgresErrorCodes.UniqueViolation &&
+        (pg.ConstraintName?.Contains("IX_Signatures_DocumentId_UserId", StringComparison.OrdinalIgnoreCase) ?? false);
 
     public async Task UpdateSemesterId(long tccId, long semesterId)
     {
@@ -216,15 +230,12 @@ public class TccGateway(AppDbContext context) : ITccGateway
         var query = context.Tccs
             .Include(x => x.TccInvites)
             .Include(x => x.UserTccs)
-                .ThenInclude(ut => ut.User)
-                    .ThenInclude(u => u.Profile)
-                        .ThenInclude(p => p.DocumentTypes)
-            .Include(x => x.UserTccs)
                 .ThenInclude(ut => ut.Profile)
+                    .ThenInclude(profile => profile.DocumentTypes)
             .Include(x => x.UserTccs)
                 .ThenInclude(ut => ut.User)
             .Include(x => x.Documents)
-                .ThenInclude(d => d.DocumentType)
+                .ThenInclude(d => d.User)
             .Include(x => x.Documents)
                 .ThenInclude(d => d.Signatures)
             .Include(x => x.AdvisorChanges)
@@ -241,6 +252,14 @@ public class TccGateway(AppDbContext context) : ITccGateway
 
         return await query.FirstOrDefaultAsync();
     }
+
+    public async Task<bool> TryAdvanceDevelopment(long tccId, long advisorId) =>
+        await context.Tccs
+            .Where(tcc => tcc.Id == tccId && tcc.Status == nameof(StatusTccType.IN_PROGRESS) &&
+                tcc.Step == nameof(StepTccType.DEVELOPMENT_AND_MONITORING) &&
+                !tcc.AdvisorChanges.Any(change => change.Status == "PENDING_SIGNATURES" || change.Status == "PENDING_COORDINATION") &&
+                tcc.UserTccs.Any(member => member.UserId == advisorId && member.Profile.Role == "ADVISOR"))
+            .ExecuteUpdateAsync(update => update.SetProperty(tcc => tcc.Step, nameof(StepTccType.PREPARATION_FOR_PRESENTATION))) == 1;
 
     public async Task<gestaotcc.Domain.Entities.TccAdvisorChange.TccAdvisorChangeEntity?> FindPendingAdvisorChange(long tccId)
     {

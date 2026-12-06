@@ -3,7 +3,11 @@ using gestaotcc.Infra.Database.PostgresSql;
 using gestaotcc.Infra.Gateways;
 using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.Course;
+using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.Semester;
+using gestaotcc.Domain.Entities.Signature;
+using gestaotcc.Domain.Entities.Tcc;
+using gestaotcc.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -127,5 +131,79 @@ public class CatalogPostgresTests : IAsyncLifetime
         Assert.Equal(7, await db.Profiles.CountAsync());
         Assert.Equal(2, await db.Users.CountAsync());
         Assert.NotEmpty(await db.DocumentTypes.ToListAsync());
+    }
+
+    [ProposalPostgresFact]
+    public async Task SignaturesEnforceUniqueConstraintOnDocumentAndUser()
+    {
+        await using var db = Context();
+        DbInitializer.Initialize(db, new BcryptGateway());
+        var user = await db.Users.FirstAsync();
+        var docType = await db.DocumentTypes.FirstAsync();
+        var semester = new SemesterEntity
+        {
+            Name = "2026.2",
+            IsActive = true,
+            StartDate = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDate = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+        };
+        db.Semesters.Add(semester);
+        await db.SaveChangesAsync();
+
+        var doc = new DocumentEntity { DocumentTypeId = docType.Id, FileName = "doc-unique-test" };
+        var tcc = new TccEntity
+        {
+            Title = "TCC Assinatura Única",
+            Step = "START_AND_ORGANIZATION",
+            Status = "IN_PROGRESS",
+            CreationDate = DateTime.UtcNow,
+            SemesterId = semester.Id,
+            Documents = new List<DocumentEntity> { doc }
+        };
+        db.Tccs.Add(tcc);
+        await db.SaveChangesAsync();
+
+        db.Signatures.Add(new SignatureEntity { DocumentId = doc.Id, UserId = user.Id, SignatureDate = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+
+        var gateway = new TccGateway(db);
+        doc.Signatures.Add(new SignatureEntity { DocumentId = doc.Id, UserId = user.Id, SignatureDate = DateTime.UtcNow });
+        await Assert.ThrowsAsync<DuplicateSignatureException>(() => gateway.Update(tcc));
+    }
+
+    [ProposalPostgresFact]
+    public async Task DependentChecksDetectLinkedCoursesUsersAndTccs()
+    {
+        await using var db = Context();
+        DbInitializer.Initialize(db, new BcryptGateway());
+        var courseGateway = new CourseGateway(db);
+        var semesterGateway = new SemesterGateway(db);
+
+        var userWithCourse = await db.Users
+            .Include(u => u.CampiCourse)
+            .FirstAsync(u => u.CampiCourse != null);
+        Assert.True(await courseGateway.HasCampiDependents(userWithCourse.CampiCourse!.CampiId));
+        Assert.True(await courseGateway.HasCourseDependents(userWithCourse.CampiCourse!.CourseId));
+
+        var semester = await semesterGateway.Insert(new SemesterEntity
+        {
+            Name = "2026.2",
+            IsActive = true,
+            StartDate = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDate = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
+        Assert.False(await semesterGateway.HasDependents(semester.Id));
+
+        db.Tccs.Add(new TccEntity
+        {
+            Title = "TCC Dependente",
+            Step = "START_AND_ORGANIZATION",
+            Status = "IN_PROGRESS",
+            CreationDate = DateTime.UtcNow,
+            SemesterId = semester.Id
+        });
+        await db.SaveChangesAsync();
+
+        Assert.True(await semesterGateway.HasDependents(semester.Id));
     }
 }

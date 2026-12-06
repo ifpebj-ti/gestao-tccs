@@ -33,6 +33,16 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
     [AllowAnonymous]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponseModel>> Login([FromBody] LoginDTO data, [FromServices] LoginUseCase loginUseCase)
+        => await CompletePasswordSignIn(data, loginUseCase);
+
+    [AllowAnonymous]
+    [HttpPost("session/login")]
+    [Consumes("application/json")]
+    public Task<ActionResult> SignInBrowser([FromBody] LoginDTO data, [FromServices] LoginUseCase loginUseCase,
+        [FromServices] IBrowserSessionService sessions) => CompletePasswordSignIn(data, loginUseCase, sessions);
+
+    private async Task<ActionResult> CompletePasswordSignIn(LoginDTO data, LoginUseCase loginUseCase,
+        IBrowserSessionService? browserSessions = null)
     {
         var validator = new LoginValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -50,7 +60,30 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
             return StatusCode(useCaseResult.ErrorDetails?.Status ?? 400, useCaseResult.ErrorDetails);
         }
 
+        if (browserSessions is not null)
+        {
+            var session = await browserSessions.Issue(HttpContext, useCaseResult.Data.AccessToken);
+            return session is null ? Unauthorized() : Ok(new { session });
+        }
+
         return Ok(new LoginResponseModel(useCaseResult.Data.AccessToken, useCaseResult.Data.IsDevTest, useCaseResult.Data.IsTempDevTestPassword));
+    }
+
+    [Authorize]
+    [DisableRateLimiting]
+    [HttpGet("session")]
+    public IActionResult BrowserSession() => User.Identity?.AuthenticationType == "GradusBrowser"
+        ? Ok(new { session = BrowserSessionService.Display(User) })
+        : Unauthorized();
+
+    [AllowAnonymous]
+    [DisableRateLimiting]
+    [HttpPost("logout")]
+    public async Task<IActionResult> LogoutBrowserSession([FromServices] IBrowserSessionService sessions)
+    {
+        if (!BrowserSessionService.IsBrowserRequest(HttpContext)) return BadRequest();
+        await sessions.Revoke(HttpContext);
+        return NoContent();
     }
 
     /// <summary>
@@ -149,7 +182,8 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
     [HttpGet("google/complete")]
     public async Task<IActionResult> GoogleLoginComplete(
         [FromServices] GoogleLoginUseCase googleLoginUseCase,
-        [FromServices] IConfiguration configuration)
+        [FromServices] IConfiguration configuration,
+        [FromServices] IBrowserSessionService sessions)
     {
         var ticket = await HttpContext.AuthenticateAsync(GoogleAuthenticationDefaults.ExternalCookieScheme);
         if (!ticket.Succeeded || ticket.Principal is null)
@@ -182,16 +216,8 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
                 new { message = "Não foi possível concluir o login com o Google." });
         }
 
-        var isHttps = Request.IsHttps || frontendUri.Scheme == Uri.UriSchemeHttps;
-        Response.Cookies.Append(GoogleAuthenticationDefaults.LocalJwtCookieName, result.Data.AccessToken,
-            new CookieOptions
-            {
-                Path = "/",
-                HttpOnly = false,
-                Secure = isHttps,
-                SameSite = SameSiteMode.Lax,
-                IsEssential = true
-            });
+        if (await sessions.Issue(HttpContext, result.Data.AccessToken, frontendUri.Scheme == Uri.UriSchemeHttps) is null)
+            return RedirectGoogleFailure(configuration, "failed");
 
         return Redirect(QueryHelpers.AddQueryString(frontendUri.AbsoluteUri, "googleLogin", "success"));
     }

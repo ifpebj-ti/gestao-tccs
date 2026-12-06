@@ -9,7 +9,8 @@
 ![Open PRs](https://img.shields.io/github/issues-pr/ifpebj-ti/gestao-tccs)
 ![Forks](https://img.shields.io/github/forks/ifpebj-ti/gestao-tccs)
 ![Stars](https://img.shields.io/github/stars/ifpebj-ti/gestao-tccs)
-![Coverage](https://img.shields.io/badge/Coverage-95%25-brightgreen) <!-- COVERAGE_BADGE -->
+![Coverage lines](https://img.shields.io/badge/coverage--lines-pendente-lightgrey) <!-- COVERAGE_LINES_BADGE -->
+![Coverage branches](https://img.shields.io/badge/coverage--branches-pendente-lightgrey) <!-- COVERAGE_BRANCHES_BADGE -->
 
 # Sistema de Gestão de TCCs
 
@@ -80,7 +81,7 @@ O Garage é um componente de terceiros, com código-fonte e condições de licen
 
 A esteira de CI/CD reúne testes automatizados, verificação de cobertura e análises de segurança do código, das dependências e da aplicação em execução.
 
-O gate de cobertura exige pelo menos **95% de cobertura global de sequências do back-end**. O badge do README utiliza o percentual aprovado pelo CI da release; sua atualização é proposta por pull request e depende de revisão e integração.
+O gate de cobertura exige pelo menos **95% de cobertura global de sequências do back-end** no OpenCover. Os badges mostram, separadamente, a cobertura de linhas e branches medida no relatório Cobertura do CI da release. A atualização é proposta por pull request e depende de revisão e integração.
 
 Consulte a documentação técnica:
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useForm, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { editUserSchema, EditUserSchemaType } from '../schemas/editUserSchema';
@@ -47,7 +49,7 @@ export function useEditUser(onSuccess: () => void) {
     }
 
     try {
-      const response = await fetch(`${API_URL}/User`, {
+      const response = await apiFetch(`${API_URL}/User`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

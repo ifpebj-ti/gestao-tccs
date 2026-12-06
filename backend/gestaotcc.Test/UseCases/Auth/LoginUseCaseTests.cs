@@ -58,15 +58,41 @@ public class LoginUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldReturnFailure_WhenPasswordInvalid_ForFirstAccess()
+    public async Task Execute_ShouldReturnFailure_WhenUserIsInFirstAccessWithoutPlaintextFallback()
     {
-        var user = new UserEntity { Email = "user@example.com", Status = "FIRST_ACCESS", Password = "123456" };
+        var user = new UserEntity { Email = "user@example.com", Status = "FIRST_ACCESS", Password = "plain-password" };
         _userGateway.FindByEmail(user.Email).Returns(user);
 
-        var result = await _useCase.Execute(user.Email, "wrongpass");
+        var result = await _useCase.Execute(user.Email, "plain-password");
 
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
+        _bcryptGateway.DidNotReceive().VerifyHashPassword(Arg.Any<UserEntity>(), Arg.Any<string>());
+        _tokenGateway.DidNotReceive().CreateAccessToken(Arg.Any<UserEntity>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldReturnFailure_WhenHashVerificationRejectsAnArgument()
+    {
+        var user = new UserEntity { Email = "user@example.com", Status = "ACTIVE", Password = "not-a-bcrypt-hash" };
+        _userGateway.FindByEmail(user.Email).Returns(user);
+        _bcryptGateway.VerifyHashPassword(user, "anypass").Returns(_ => throw new ArgumentException("Invalid hash"));
+
+        var result = await _useCase.Execute(user.Email, "anypass");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldPropagateUnexpectedHashVerificationFailure()
+    {
+        var user = new UserEntity { Email = "user@example.com", Status = "ACTIVE" };
+        _userGateway.FindByEmail(user.Email).Returns(user);
+        var failure = new InvalidOperationException("Falha inesperada na verificação");
+        _bcryptGateway.VerifyHashPassword(user, "anypass").Returns(_ => throw failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => _useCase.Execute(user.Email, "anypass")));
     }
 
     [Fact]
@@ -84,9 +110,9 @@ public class LoginUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldReturnSuccess_WhenLoginIsValid_ForActiveUser()
+    public async Task Execute_ShouldReturnSuccessWithoutLegacyDevPasswordFlags_WhenLoginIsValid_ForActiveUser()
     {
-        var user = new UserEntity { Email = "user@example.com", Status = "ACTIVE" };
+        var user = new UserEntity { Email = "dev-test@gmail.com", Status = "ACTIVE", Password = "Senha@123" };
         _userGateway.FindByEmail(user.Email).Returns(user);
         _bcryptGateway.VerifyHashPassword(user, "correctpass").Returns(true);
         _tokenGateway.CreateAccessToken(user).Returns("valid-token");
@@ -95,18 +121,7 @@ public class LoginUseCaseTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal("valid-token", result.Data.AccessToken);
-    }
-
-    [Fact]
-    public async Task Execute_ShouldReturnSuccess_WhenLoginIsValid_ForFirstAccess()
-    {
-        var user = new UserEntity { Email = "user@example.com", Status = "FIRST_ACCESS", Password = "firstpass" };
-        _userGateway.FindByEmail(user.Email).Returns(user);
-        _tokenGateway.CreateAccessToken(user).Returns("first-token");
-
-        var result = await _useCase.Execute(user.Email, "firstpass");
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal("first-token", result.Data.AccessToken);
+        Assert.False(result.Data.IsDevTest);
+        Assert.False(result.Data.IsTempDevTestPassword);
     }
 }
