@@ -48,14 +48,16 @@ public static class AuthenticationExtension
             {
                 OnMessageReceived = async context =>
                 {
-                    if (!BrowserSessionService.IsBrowserRequest(context.HttpContext)) return;
                     var sessions = context.HttpContext.RequestServices.GetRequiredService<IBrowserSessionService>();
                     if (await sessions.Authenticate(context.HttpContext) is { } principal)
                     {
                         context.Principal = principal;
                         context.Success();
                     }
-                    else context.NoResult();
+                    else if (BrowserSessionService.IsBrowserRequest(context.HttpContext))
+                    {
+                        context.NoResult();
+                    }
                 },
                 OnTokenValidated = async context =>
                 {

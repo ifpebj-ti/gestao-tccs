@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Infra.Gateways;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,6 +47,9 @@ public class SecurityConfigurationTests
         { ["JWT_SETTINGS:TOKEN_KEY"] = "security-test-only-key-at-least-thirty-two-bytes", ["JWT_SETTINGS:ACCESSTOKEN_EXPIRATION_TIME"] = "30" });
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(users); builder.Services.AddAuthenticationExtension(builder.Configuration);
+        var browserSessions = Substitute.For<IBrowserSessionService>();
+        browserSessions.Authenticate(Arg.Any<HttpContext>()).Returns(Task.FromResult<ClaimsPrincipal?>(null));
+        builder.Services.AddSingleton(browserSessions);
         builder.Services.AddAuthorization();
         await using var app = builder.Build(); app.UseAuthentication(); app.UseAuthorization();
         app.MapGet("/private", () => "ok").RequireAuthorization();
@@ -54,6 +59,9 @@ public class SecurityConfigurationTests
         var token = new TokenGateway(builder.Configuration).CreateAccessToken(user);
         client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/private")).StatusCode);
+        client.DefaultRequestHeaders.Add(BrowserSessionService.RequestHeader, "1");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/private")).StatusCode);
+        client.DefaultRequestHeaders.Remove(BrowserSessionService.RequestHeader);
         user.Password = "new-hash";
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/private")).StatusCode);
         user.Password = "old-hash"; user.Status = "INACTIVE";
