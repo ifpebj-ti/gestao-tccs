@@ -72,7 +72,7 @@ public class LoginUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldReturnFailure_WhenHashVerificationThrows()
+    public async Task Execute_ShouldReturnFailure_WhenHashVerificationRejectsAnArgument()
     {
         var user = new UserEntity { Email = "user@example.com", Status = "ACTIVE", Password = "not-a-bcrypt-hash" };
         _userGateway.FindByEmail(user.Email).Returns(user);
@@ -82,6 +82,17 @@ public class LoginUseCaseTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldPropagateUnexpectedHashVerificationFailure()
+    {
+        var user = new UserEntity { Email = "user@example.com", Status = "ACTIVE" };
+        _userGateway.FindByEmail(user.Email).Returns(user);
+        var failure = new InvalidOperationException("Falha inesperada na verificação");
+        _bcryptGateway.VerifyHashPassword(user, "anypass").Returns(_ => throw failure);
+
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => _useCase.Execute(user.Email, "anypass")));
     }
 
     [Fact]

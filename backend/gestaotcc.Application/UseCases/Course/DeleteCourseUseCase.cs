@@ -9,15 +9,7 @@ public class DeleteCourseUseCase(ICourseGateway courseGateway, IAppLoggerGateway
     {
         logger.LogInformation("Iniciando a deleção do curso");
 
-        gestaotcc.Domain.Entities.Course.CourseEntity? course;
-        try
-        {
-            course = await courseGateway.FindCourseById(id);
-        }
-        catch (Exception)
-        {
-            course = null;
-        }
+        var course = await courseGateway.FindCourseForUpdate(id);
 
         if (course == null)
         {

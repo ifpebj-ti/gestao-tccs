@@ -49,7 +49,7 @@ public class CampiUseCaseTests
     [Fact]
     public async Task DeleteCampi_ShouldReturnFailure_WhenCampiNotFound()
     {
-        _courseGateway.FindCampiById(99).Returns(Task.FromResult<CampiEntity>(null!));
+        _courseGateway.FindCampiForUpdate(99).Returns(Task.FromResult<CampiEntity?>(null));
 
         var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
         var result = await useCase.Execute(99);
@@ -62,7 +62,7 @@ public class CampiUseCaseTests
     public async Task DeleteCampi_ShouldReturnSuccess_WhenCampiExists()
     {
         var campi = new CampiEntity(1, "Campus Paulista", "Paulista", new List<CampiCourseEntity>());
-        _courseGateway.FindCampiById(1).Returns(Task.FromResult(campi));
+        _courseGateway.FindCampiForUpdate(1).Returns(Task.FromResult<CampiEntity?>(campi));
         _courseGateway.DeleteCampi(1).Returns(Task.CompletedTask);
 
         var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
@@ -77,7 +77,7 @@ public class CampiUseCaseTests
     public async Task DeleteCampi_ShouldReturn409_WhenCampiHasDependents()
     {
         var campi = new CampiEntity(1, "Campus Paulista", "Paulista", new List<CampiCourseEntity>());
-        _courseGateway.FindCampiById(1).Returns(Task.FromResult(campi));
+        _courseGateway.FindCampiForUpdate(1).Returns(Task.FromResult<CampiEntity?>(campi));
         _courseGateway.HasCampiDependents(1).Returns(true);
 
         var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
@@ -89,15 +89,14 @@ public class CampiUseCaseTests
     }
 
     [Fact]
-    public async Task DeleteCampi_ShouldReturn404_WhenGatewayThrowsNotFound()
+    public async Task DeleteCampi_ShouldPropagateUnexpectedLookupFailure()
     {
-        _courseGateway.FindCampiById(99).Returns<CampiEntity>(_ => throw new Exception("Campus não encontrado"));
+        var failure = new InvalidOperationException("Falha no acesso ao catálogo");
+        _courseGateway.FindCampiForUpdate(99).Returns(Task.FromException<CampiEntity?>(failure));
 
         var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
-        var result = await useCase.Execute(99);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal(404, result.ErrorDetails?.Status);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.Execute(99)));
+        await _courseGateway.DidNotReceive().DeleteCampi(Arg.Any<long>());
     }
 
     // ───────────── FindAllCampiUseCase ─────────────

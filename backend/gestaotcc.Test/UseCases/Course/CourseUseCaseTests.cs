@@ -49,7 +49,7 @@ public class CourseUseCaseTests
     [Fact]
     public async Task DeleteCourse_ShouldReturnFailure_WhenCourseNotFound()
     {
-        _courseGateway.FindCourseById(99).Returns(Task.FromResult<CourseEntity>(null!));
+        _courseGateway.FindCourseForUpdate(99).Returns(Task.FromResult<CourseEntity?>(null));
 
         var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
         var result = await useCase.Execute(99);
@@ -62,7 +62,7 @@ public class CourseUseCaseTests
     public async Task DeleteCourse_ShouldReturnSuccess_WhenCourseExists()
     {
         var course = new CourseEntity(1, "Engenharia", "BACHARELADO");
-        _courseGateway.FindCourseById(1).Returns(Task.FromResult(course));
+        _courseGateway.FindCourseForUpdate(1).Returns(Task.FromResult<CourseEntity?>(course));
         _courseGateway.DeleteCourse(1).Returns(Task.CompletedTask);
 
         var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
@@ -77,7 +77,7 @@ public class CourseUseCaseTests
     public async Task DeleteCourse_ShouldReturn409_WhenCourseHasDependents()
     {
         var course = new CourseEntity(1, "Engenharia", "BACHARELADO");
-        _courseGateway.FindCourseById(1).Returns(Task.FromResult(course));
+        _courseGateway.FindCourseForUpdate(1).Returns(Task.FromResult<CourseEntity?>(course));
         _courseGateway.HasCourseDependents(1).Returns(true);
 
         var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
@@ -89,15 +89,14 @@ public class CourseUseCaseTests
     }
 
     [Fact]
-    public async Task DeleteCourse_ShouldReturn404_WhenGatewayThrowsNotFound()
+    public async Task DeleteCourse_ShouldPropagateUnexpectedLookupFailure()
     {
-        _courseGateway.FindCourseById(99).Returns<CourseEntity>(_ => throw new Exception("Curso não encontrado"));
+        var failure = new InvalidOperationException("Falha no acesso ao catálogo");
+        _courseGateway.FindCourseForUpdate(99).Returns(Task.FromException<CourseEntity?>(failure));
 
         var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
-        var result = await useCase.Execute(99);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal(404, result.ErrorDetails?.Status);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.Execute(99)));
+        await _courseGateway.DidNotReceive().DeleteCourse(Arg.Any<long>());
     }
 
     // ───────────── UpdateCourseUseCase ─────────────

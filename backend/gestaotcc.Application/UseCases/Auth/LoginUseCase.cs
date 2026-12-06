@@ -62,10 +62,9 @@ public class LoginUseCase(
         {
             result = bcryptGateway.VerifyHashPassword(user, userPassword);
         }
-        catch (Exception ex)
+        catch (ArgumentException)
         {
-            logger.LogWarning("Falha na validação do hash de senha para o UserId: {UserId}. Motivo: {Message}",
-                userId, ex.Message);
+            logger.LogWarning("Argumento inválido ao validar o hash de senha para o UserId: {UserId}.", userId);
             return ResultPattern<TokenDTO>.FailureResult(
                 "Erro ao realizar login, verifique os dados e tente novamente", 409);
         }
