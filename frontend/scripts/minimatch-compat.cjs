@@ -12,7 +12,7 @@ for (const location of Object.keys(lock.packages)) {
   const manifest = path.join(root, 'package.json');
   if (!fs.existsSync(manifest)) continue; // Production-only installations omit lint.
   const metadata = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  if (metadata.version !== '11.0.8') {
+  if (metadata.version !== '11.0.10') {
     throw new Error(`Review minimatch compatibility before upgrading ${metadata.version}`);
   }
   const additions = [

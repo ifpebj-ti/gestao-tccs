@@ -12,11 +12,18 @@ updates:
       # O frontend e a CI usam Node.js 24.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # A migração coordenada está na issue #825.
+      - dependency-name: next
+        update-types: ['version-update:semver-major']
+      - dependency-name: eslint-config-next
+        update-types: ['version-update:semver-major']
     groups:
       react:
         patterns: [react, react-dom, '@types/react', '@types/react-dom']
       tailwind:
         patterns: [tailwindcss, '@tailwindcss/*']
+      fontawesome:
+        patterns: ['@fortawesome/*']
   - package-ecosystem: nuget
     target-branch: develop
     cooldown:
@@ -25,6 +32,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # As ferramentas do EF acompanham a versão do runtime do backend.
+      - dependency-name: Microsoft.EntityFrameworkCore.Tools
+        update-types: ['version-update:semver-major']
     groups:
       hangfire:
         patterns: ['Hangfire.*']
@@ -51,6 +62,9 @@ updates:
       dotnet-runtime:
         patterns: ['dotnet/*', 'mcr.microsoft.com/dotnet/*']
     ignore:
+      # As imagens do frontend e a CI usam Node.js 24.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
       # O backend usa net10.0 e a CI usa o SDK 10.0.x.
       - dependency-name: 'dotnet/sdk'
         update-types: ['version-update:semver-major']
