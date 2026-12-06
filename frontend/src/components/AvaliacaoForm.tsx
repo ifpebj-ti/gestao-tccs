@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/apiSession';
 import { PageTitle } from '@/components/layout/PageTitle';
 import { SectionTitle } from '@/components/layout/SectionTitle';
 import { useState, useMemo, useEffect } from 'react';
@@ -71,7 +72,7 @@ export function AvaliacaoForm({ token, internalTccId, onSuccessCallback, hideLog
     const checkDocs = async () => {
       if (!success || !token) return;
       try {
-         const authRes = await fetch(`${API_URL}/Auth/banking-login`, {
+         const authRes = await apiFetch(`${API_URL}/Auth/banking-login`, {
            method: 'POST',
            headers: { 'Content-Type': 'application/json' },
            body: JSON.stringify({ token })
@@ -81,7 +82,7 @@ export function AvaliacaoForm({ token, internalTccId, onSuccessCallback, hideLog
            setBankingJwt(accessToken);
            const decoded = jwtDecode<{ userId: string }>(accessToken);
            const userId = decoded.userId;
-           const sigRes = await fetch(`${API_URL}/Signature/pending?userId=${userId}`, {
+           const sigRes = await apiFetch(`${API_URL}/Signature/pending?userId=${userId}`, {
              headers: { 'Authorization': `Bearer ${accessToken}` }
            });
             if (sigRes.ok) {
@@ -177,7 +178,7 @@ export function AvaliacaoForm({ token, internalTccId, onSuccessCallback, hideLog
 
       const isInternalEvaluation = Boolean(internalTccId);
       const authToken = Cookies.get('token');
-      const res = await fetch(`${API_URL}/Tcc/${isInternalEvaluation ? 'evaluate/internal' : 'evaluate'}`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${isInternalEvaluation ? 'evaluate/internal' : 'evaluate'}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

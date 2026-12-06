@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState } from 'react';
 import Cookies from 'js-cookie';
 import { jwtDecode } from 'jwt-decode';
@@ -33,7 +35,7 @@ export function useCoordinatorTccSearch<T extends SearchableTcc>(tccs: T[]) {
     setIncludeAdvisor(true);
     const controller = new AbortController();
     setAdvisorSearchUnavailable(false);
-    fetch(`${API_URL}/User/filter?Profile=ADVISOR`, {
+    apiFetch(`${API_URL}/User/filter?Profile=ADVISOR`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal
     })

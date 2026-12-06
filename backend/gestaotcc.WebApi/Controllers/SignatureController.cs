@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using System.Globalization;
 using gestaotcc.Application.UseCases.Signature;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.WebApi.InputModel;
+using gestaotcc.WebApi.Config;
 using gestaotcc.WebApi.ResponseModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -67,6 +69,15 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
         using var memoryStream = new System.IO.MemoryStream();
         await data.File.CopyToAsync(memoryStream);
         var fileBuffer = memoryStream.ToArray();
+        if (!fileBuffer.AsSpan().StartsWith("%PDF-"u8))
+            return Conflict(new { message = "Envie um documento PDF." });
+
+        var signing = HttpContext.RequestServices?.GetService<OfficialDocumentSigning>();
+        if (signing is null || !signing.HasTrustedRoot)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Validação Gov.br indisponível. Contate a coordenação." });
+        var official = await signing.Validate(data.TccId, data.DocumentId, authenticatedUserId, data.DocumentProof, fileBuffer);
+        if (official is null)
+            return UnprocessableEntity(new { message = "Use o PDF baixado nesta tela e assine com a conta Gov.br vinculada ao seu CPF cadastrado." });
         
         var dto = new SignSignatureDTO(
             data.TccId, 
@@ -76,9 +87,10 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             (double)fileBuffer.Length / (1024 * 1024),
             data.File.ContentType,
             data.File.FileName,
-            data.ScheduleDate,
-            data.ScheduleTime,
-            data.ScheduleLocation
+            official.ScheduleDate,
+            official.ScheduleTime,
+            official.ScheduleLocation,
+            official.Hash
             );
         
         var useCaseResult = await signSignatureUseCase.Execute(dto);
@@ -135,11 +147,12 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             return MapFailure(useCaseResult.ErrorDetails);
         }
         
+        AppendSigningProof(tccId, documentId, useCaseResult.Data.File);
         return File(useCaseResult.Data.File, "application/octet-stream", useCaseResult.Data.FileName);
     }
 
     /// <summary>
-    /// Faz o download do documento gerando PDF a partir do HTML fornecido
+    /// Prepara o PDF oficial a partir do modelo e dos campos preenchidos.
     /// </summary>
     [Authorize]
     [HttpPost("document/download/html")]
@@ -148,10 +161,29 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
         [FromServices] DownloadDocumentUseCase downloadDocumentUseCase)
     {
         if (!await CanReadDocument(input.TccId, input.DocumentId, input.StudentId)) return NotFound();
-        var campiCourseId = User.FindFirst("campiCourseId")?.Value;
-        if (campiCourseId == null) return Unauthorized();
+        if (!long.TryParse(User.FindFirst("campiCourseId")?.Value, out var campus) || campus <= 0) return Unauthorized();
+        if (input.HtmlContent is not null || input.Fields is { Length: > 256 } ||
+            input.Fields?.Any(value => value is null || value.Length > 4000) == true)
+            return BadRequest(new { message = "Envie apenas os campos do documento oficial." });
 
-        var useCaseResult = await downloadDocumentUseCase.Execute(input.TccId, input.DocumentId, input.HtmlContent);
+        IReadOnlyDictionary<string, string>? schedule = null;
+        if (input.ScheduleDate is not null || input.ScheduleTime is not null || input.ScheduleLocation is not null)
+        {
+            if (!DateOnly.TryParseExact(input.ScheduleDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                !TimeOnly.TryParseExact(input.ScheduleTime, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ||
+                string.IsNullOrWhiteSpace(input.ScheduleLocation) || input.ScheduleLocation.Length > 255)
+                return BadRequest(new { message = "Preencha a data, o horário e o local da defesa." });
+
+            schedule = new Dictionary<string, string>
+            {
+                ["data_defesa"] = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                ["hora_defesa"] = time.ToString("HH'h'mm", CultureInfo.InvariantCulture),
+                ["local_defesa"] = input.ScheduleLocation
+            };
+        }
+
+        var studentId = long.TryParse(input.StudentId, out var student) ? student : (long?)null;
+        var useCaseResult = await downloadDocumentUseCase.Prepare(input.TccId, input.DocumentId, studentId, campus, input.Fields, schedule);
         if (useCaseResult.IsFailure)
         {
             var endpointUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.Path}";
@@ -160,7 +192,16 @@ public class SignatureController(TccFilesUseCase files) : ControllerBase
             return MapFailure(useCaseResult.ErrorDetails);
         }
         
+        AppendSigningProof(input.TccId, input.DocumentId, useCaseResult.Data.File, input.ScheduleDate, input.ScheduleTime, input.ScheduleLocation);
         return File(useCaseResult.Data.File, "application/octet-stream", useCaseResult.Data.FileName);
+    }
+
+    private void AppendSigningProof(long tccId, long documentId, byte[] pdf,
+        string? date = null, string? time = null, string? location = null)
+    {
+        var signing = HttpContext.RequestServices?.GetService<OfficialDocumentSigning>();
+        if (signing is not null && long.TryParse(User.FindFirst("userId")?.Value, out var userId) && pdf.AsSpan().StartsWith("%PDF-"u8))
+            Response.Headers[OfficialDocumentSigning.ProofHeader] = signing.Issue(tccId, documentId, userId, pdf, date, time, location);
     }
 
     /// <summary>

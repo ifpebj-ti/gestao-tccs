@@ -8,11 +8,10 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGoogle } from '@fortawesome/free-brands-svg-icons';
 import { toast } from 'react-toastify';
 import { env } from 'next-runtime-env';
-import Cookies from 'js-cookie';
 import { useLogin } from '@/app/hooks/useLogin';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { AuthEditorialPanel } from '@/components/auth/AuthEditorialPanel';
-import { persistGoogleLoginSession } from '@/lib/googleLoginSession';
+import { apiFetch, storeBrowserSession } from '@/lib/apiSession';
 
 export default function LoginPage() {
   const { form, submitForm, isSubmitting } = useLogin();
@@ -33,16 +32,15 @@ export default function LoginPage() {
 
     window.history.replaceState(null, '', window.location.pathname);
     if (googleLogin === 'success') {
-      const token = Cookies.get('token');
-      if (!persistGoogleLoginSession(token)) {
-        toast.error(
-          'O Google confirmou a autenticação, mas não foi possível iniciar sua sessão no sistema. Tente novamente.'
-        );
-        return;
-      }
-
-      toast.success('Login com Google realizado com sucesso!');
-      router.replace('/homePage');
+      void apiFetch(`${env('NEXT_PUBLIC_API_URL')}/Auth/session`)
+        .then(async response => {
+          if (!response.ok) throw new Error();
+          const { session } = await response.json();
+          if (typeof session !== 'string' || !storeBrowserSession(session)) throw new Error();
+          toast.success('Login com Google realizado com sucesso!');
+          router.replace('/homePage');
+        })
+        .catch(() => toast.error('Não foi possível iniciar a sessão com o Google. Tente novamente.'));
     } else if (googleError === 'unavailable') {
       toast.error('Login com Google indisponível. Tente novamente mais tarde.');
     } else {

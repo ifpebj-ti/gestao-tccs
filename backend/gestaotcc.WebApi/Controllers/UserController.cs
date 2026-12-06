@@ -150,11 +150,15 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     /// <remarks>
     /// Para o profile temos: ADMIN, COORDINATOR, SUPERVISOR, ADVISOR, STUDENT, BANKING, LIBRARY
     /// </remarks>
-    [Authorize]
+    [Authorize(Roles = "ADMIN, COORDINATOR, SUPERVISOR, ADVISOR")]
     [HttpGet("filter")]
     public async Task<ActionResult<List<FindAllUserByFilterDTO>>> FindAllByFilter([FromQuery] UserFilterDTO data,
         [FromServices] FindAllUserByFilterUseCase findAllUserByFilterUseCase)
     {
+        if (GetRequesterCampiCourseId() is not { } campusCourseId) return Forbid();
+        if (!User.IsInRole("ADMIN") && !User.IsInRole("COORDINATOR") && !User.IsInRole("SUPERVISOR") &&
+            !string.Equals(data.Profile, "ADVISOR", StringComparison.OrdinalIgnoreCase)) return Forbid();
+
         var validator = new FindAllByFilterValidator();
         var validationResult = await validator.ValidateAsync(data);
         if (!validationResult.IsValid)
@@ -162,14 +166,7 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
             throw new ValidatorException(validationResult.ToString());
         }
         
-        var campiCourseId = User.FindFirst("campiCourseId")?.Value;
-        long parsedCampiCourseId = 0;
-        if (!string.IsNullOrEmpty(campiCourseId))
-        {
-            long.TryParse(campiCourseId, out parsedCampiCourseId);
-        }
-        
-        var useCaseResult = await findAllUserByFilterUseCase.Execute(data, parsedCampiCourseId);
+        var useCaseResult = await findAllUserByFilterUseCase.Execute(data, campusCourseId);
         
         return Ok(useCaseResult.Data);
     }
@@ -180,10 +177,13 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     /// <param name="campiCourseId">Id do campus/curso</param>
     [Authorize(Roles = "STUDENT, ADVISOR, COORDINATOR, SUPERVISOR, ADMIN")]
     [HttpGet("available-advisors/{campiCourseId}")]
-    public async Task<ActionResult<List<FindAllUserByFilterDTO>>> FindAvailableAdvisors(
+    public async Task<ActionResult<List<AvailableAdvisorDTO>>> FindAvailableAdvisors(
         [FromRoute] long campiCourseId,
         [FromServices] FindAvailableAdvisorsUseCase findAvailableAdvisorsUseCase)
     {
+        if (campiCourseId <= 0) return BadRequest();
+        if (!User.IsInRole("ADMIN") && GetRequesterCampiCourseId() != campiCourseId) return Forbid();
+
         var useCaseResult = await findAvailableAdvisorsUseCase.Execute(campiCourseId);
         return Ok(useCaseResult.Data);
     }
@@ -197,8 +197,10 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
     [AllowAnonymous]
     [HttpPost("autoregister")]
     public async Task<ActionResult<MessageSuccessResponseModel>> AutoRegister([FromBody] AutoRegisterDTO data,
-        [FromServices] AutoRegisterUseCase autoRegisterUseCase)
+        [FromServices] AutoRegisterUseCase autoRegisterUseCase,
+        [FromServices] gestaotcc.WebApi.Config.RegistrationProof registrationProof)
     {
+        if (registrationProof.Read(HttpContext) is not { } proof) return Unauthorized();
         var validator = new AutoRegisterValidator();
         var validationResult = await validator.ValidateAsync(data);
         if (!validationResult.IsValid)
@@ -206,7 +208,8 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
             throw new ValidatorException(validationResult.ToString());
         }
 
-        var result = await autoRegisterUseCase.Execute(data, configuration.GetValue<string>("COMBINATION_STRING_FOR_ACCESSCODE")!);
+        var result = await autoRegisterUseCase.Execute(data, configuration.GetValue<string>("COMBINATION_STRING_FOR_ACCESSCODE")!,
+            invitation => gestaotcc.WebApi.Config.RegistrationProof.Matches(proof, invitation));
 
         if (result.IsFailure)
         {
@@ -223,6 +226,7 @@ public class UserController(ILogger<UserController> logger, IConfiguration confi
             };
         }
 
+        registrationProof.Clear(HttpContext);
         return Ok(new MessageSuccessResponseModel(result.Message));
     }
 

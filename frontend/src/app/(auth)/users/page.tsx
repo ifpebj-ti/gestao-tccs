@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { PageState } from '@/components/layout/PageState';
 
 import { PageTitle } from '@/components/layout/PageTitle';
@@ -122,7 +124,7 @@ export default function UsersPage() {
 
         const endpoint = `${API_URL}/User/all?pageNumber=${page}&pageSize=${pageSize}`;
 
-        const res = await fetch(endpoint, {
+        const res = await apiFetch(endpoint, {
           headers: {
             Authorization: `Bearer ${token}`
           }

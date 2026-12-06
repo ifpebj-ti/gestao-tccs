@@ -22,6 +22,7 @@ namespace gestaotcc.Infra.Database;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<AuditEventEntity> AuditEvents { get; set; }
+    public DbSet<BrowserSessionEntity> BrowserSessions { get; set; }
     public DbSet<UserEntity> Users { get; set; }
     public DbSet<ProfileEntity> Profiles { get; set; }
     public DbSet<AccessCodeEntity> AccessCodes { get; set; }
@@ -46,5 +47,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<BrowserSessionEntity>(session =>
+        {
+            session.HasKey(value => value.TokenHash);
+            session.Property(value => value.TokenHash).HasMaxLength(64);
+            session.Property(value => value.AccountStamp).HasMaxLength(64);
+            session.HasIndex(value => value.ExpiresAt);
+        });
     }
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -41,7 +43,7 @@ export function TccFiles() {
     (async () => {
       try {
         if (!id || !/^[1-9]\d*$/.test(id)) throw new Error('TCC inválido.');
-        const response = await fetch(endpoint, {
+        const response = await apiFetch(endpoint, {
           headers,
           signal: controller.signal
         });
@@ -52,7 +54,7 @@ export function TccFiles() {
               : 'Não foi possível carregar os arquivos.'
           );
         const result: SignedFile[] = await response.json();
-        const tcc = await fetch(
+        const tcc = await apiFetch(
           `${env('NEXT_PUBLIC_API_URL')}/Tcc?tccId=${id}`,
           { headers, signal: controller.signal }
         );
@@ -76,7 +78,7 @@ export function TccFiles() {
     setDownloading(file?.id ?? 'all');
     setDownloadError('');
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${endpoint}/${file ? `${file.id}/` : ''}download`,
         { headers: { Authorization: `Bearer ${Cookies.get('token')}` } }
       );

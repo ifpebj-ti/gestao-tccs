@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import {
   HomeShortcuts,
   type HomeShortcut
@@ -146,7 +148,7 @@ export default function HomePage() {
 
       try {
         // 1. TCCs concluídos
-        const completedRes = await fetch(
+        const completedRes = await apiFetch(
           `${API_URL}/Tcc/filter?userId=${userId}&StatusTcc=COMPLETED`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
@@ -162,7 +164,7 @@ export default function HomePage() {
         }
 
         // 2. TCCs em andamento
-        const inProgressRes = await fetch(
+        const inProgressRes = await apiFetch(
           `${API_URL}/Tcc/filter?userId=${userId}&StatusTcc=IN_PROGRESS`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
@@ -176,7 +178,7 @@ export default function HomePage() {
             // Verificar se o TCC está na etapa final aguardando entrega da versão em capa dura
             try {
               const activeTccId = inProgressData[0].tccId;
-              const detailRes = await fetch(
+              const detailRes = await apiFetch(
                 `${API_URL}/Tcc?tccId=${activeTccId}`,
                 {
                   headers: { Authorization: `Bearer ${token}` }
@@ -212,7 +214,7 @@ export default function HomePage() {
         // 3. Proposta pendente de aprovação
         const pendingResponses = await Promise.all(
           ['AWAITING_PARTICIPANTS', 'PENDING_APPROVAL'].map((status) =>
-            fetch(
+            apiFetch(
               `${API_URL}/Tcc/filter?userId=${userId}&StatusTcc=${status}`,
               { headers: { Authorization: `Bearer ${token}` } }
             )
@@ -226,7 +228,7 @@ export default function HomePage() {
           ).flat();
           if (pendingData && pendingData.length > 0) {
             const tccId = pendingData[0].tccId;
-            const detailRes = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+            const detailRes = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
               headers: { Authorization: `Bearer ${token}` }
             });
             if (detailRes.ok) {
@@ -248,7 +250,7 @@ export default function HomePage() {
         }
 
         // 4. Proposta recusada (aguardando reformulação ou cancelamento)
-        const rejectedRes = await fetch(
+        const rejectedRes = await apiFetch(
           `${API_URL}/Tcc/filter?userId=${userId}&StatusTcc=REJECTED`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
@@ -256,7 +258,7 @@ export default function HomePage() {
           const rejectedData = await rejectedRes.json();
           if (rejectedData && rejectedData.length > 0) {
             const tccId = rejectedData[0].tccId;
-            const detailRes = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+            const detailRes = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
               headers: { Authorization: `Bearer ${token}` }
             });
             if (detailRes.ok) {
@@ -296,7 +298,7 @@ export default function HomePage() {
       if (!token) return;
 
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `${API_URL}/Tcc/filter?userId=${userId}&StatusTcc=PENDING_APPROVAL`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
@@ -312,7 +314,7 @@ export default function HomePage() {
                 title?: string;
               }) => {
                 try {
-                  const detailRes = await fetch(
+                  const detailRes = await apiFetch(
                     `${API_URL}/Tcc?tccId=${item.tccId}`,
                     {
                       headers: { Authorization: `Bearer ${token}` }
@@ -360,7 +362,7 @@ export default function HomePage() {
     const token = Cookies.get('token');
     if (!token) return;
     try {
-      const res = await fetch(`${API_URL}/Tcc/coordination-pending`, {
+      const res = await apiFetch(`${API_URL}/Tcc/coordination-pending`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -386,7 +388,7 @@ export default function HomePage() {
     const token = Cookies.get('token');
     if (!token) return;
     try {
-      const res = await fetch(`${API_URL}/Tcc/library-pending`, {
+      const res = await apiFetch(`${API_URL}/Tcc/library-pending`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -409,7 +411,7 @@ export default function HomePage() {
         return;
       }
 
-      const res = await fetch(`${API_URL}/Home`, {
+      const res = await apiFetch(`${API_URL}/Home`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -522,7 +524,7 @@ export default function HomePage() {
 
     setActionLoading(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_URL}/Tcc/${proposalToCancelId}/cancel-proposal`,
         {
           method: 'PATCH',

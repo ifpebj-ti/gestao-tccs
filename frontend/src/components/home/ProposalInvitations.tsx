@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useCallback, useEffect, useState } from 'react';
 import Cookies from 'js-cookie';
 import { env } from 'next-runtime-env';
@@ -96,7 +98,7 @@ export function ProposalInvitations() {
     try {
       const responses = await Promise.all(
         ['', '/notifications'].map((path) =>
-          fetch(`${api}/Tcc/participant-invitations${path}`, {
+          apiFetch(`${api}/Tcc/participant-invitations${path}`, {
             headers: { Authorization: `Bearer ${Cookies.get('token')}` },
             cache: 'no-store'
           })
@@ -121,7 +123,7 @@ export function ProposalInvitations() {
     if (busy) return;
     setBusy(true);
     try {
-      const response = await fetch(`${api}/Tcc/participant-invitations/${id}`, {
+      const response = await apiFetch(`${api}/Tcc/participant-invitations/${id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -148,7 +150,7 @@ export function ProposalInvitations() {
   const dismiss = async (id: number) => {
     setBusy(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${api}/Tcc/participant-invitations/${id}/notification`,
         {
           method: 'PATCH',
@@ -209,7 +211,7 @@ export function ProposalConsentStatus({ tccId }: { tccId: number }) {
   const [error, setError] = useState(false);
   const load = useCallback(async () => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${api}/Tcc/participant-invitations/proposal/${tccId}`,
         {
           headers: { Authorization: `Bearer ${Cookies.get('token')}` },

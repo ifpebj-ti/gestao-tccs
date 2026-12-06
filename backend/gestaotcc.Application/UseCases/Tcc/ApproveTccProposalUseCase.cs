@@ -31,9 +31,7 @@ public class ApproveTccProposalUseCase(
             return ResultPattern<string>.FailureResult("TCC não encontrado", 404);
         }
 
-        var advisorUserTcc = tcc.UserTccs.FirstOrDefault(ut => ut.UserId == advisorUserId &&
-            ut.Profile.Role is "ADVISOR" or "COORDINATOR" or "SUPERVISOR");
-        if (advisorUserTcc is null)
+        if (!ProposalAdvisorPolicy.CanDecide(tcc, advisorUserId))
         {
             logger.LogWarning("Usuário {AdvisorId} não está vinculado como orientador do TCC {TccId}.", advisorUserId, tccId);
             return ResultPattern<string>.FailureResult("Você não é o orientador desta proposta", 403);

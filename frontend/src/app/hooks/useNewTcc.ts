@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useForm, SubmitHandler, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -17,6 +19,7 @@ import { jwtDecode } from 'jwt-decode';
 interface DecodedToken {
   userId: string;
   role: string | string[];
+  campiCourseId?: string;
 }
 
 interface Course {
@@ -65,20 +68,19 @@ export function useNewTccForm() {
 
   useEffect(() => {
     const token = Cookies.get('token');
-    if (token) {
-      const decoded = jwtDecode<DecodedToken>(token);
-      const studentRole = Array.isArray(decoded.role)
-        ? decoded.role.includes('STUDENT')
-        : decoded.role === 'STUDENT';
-      setIsStudent(studentRole);
-    }
+    if (!token) return;
+    const decoded = jwtDecode<DecodedToken>(token);
+    const studentRole = Array.isArray(decoded.role)
+      ? decoded.role.includes('STUDENT')
+      : decoded.role === 'STUDENT';
+    setIsStudent(studentRole);
 
     const fetchData = async <T>(
       endpoint: string,
       setData: (data: T) => void
     ) => {
       try {
-        const res = await fetch(`${API_URL}/${endpoint}`, {
+        const res = await apiFetch(`${API_URL}/${endpoint}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!res.ok) throw new Error(`Erro ao buscar ${endpoint}`);
@@ -89,28 +91,29 @@ export function useNewTccForm() {
       }
     };
 
-    fetch(`${API_URL}/User/filter?Profile=ADVISOR`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: (Advisor & { Id?: number; Name?: string })[]) => {
-        if (Array.isArray(data)) {
-          const normalized = data.map((adv) => ({
-            id: Number(adv.id ?? adv.Id),
-            name: adv.name ?? adv.Name ?? ''
-          }));
-          setAdvisors(normalized);
-        }
-      })
-      .catch(() => {
-        toast.error('Erro ao carregar orientadores do campus.');
+    const scope = Number(decoded.campiCourseId);
+    const endpoint = studentRole
+      ? `User/available-advisors/${scope}`
+      : 'User/filter?Profile=ADVISOR';
+    if (!studentRole || (Number.isSafeInteger(scope) && scope > 0)) {
+      void fetchData<Advisor[]>(endpoint, (data) => {
+        const normalized = data.map((advisor) => ({
+          id: Number(advisor.id ?? advisor.Id),
+          name: advisor.name ?? advisor.Name ?? ''
+        }));
+        setAdvisors(
+          studentRole
+            ? normalized.filter((advisor) => advisor.id !== Number(decoded.userId))
+            : normalized
+        );
       });
+    }
 
     fetchData<Course[]>('Campi/all/courses', setCourses);
 
     // Se estiver reformulando, busca dados do TCC recusado
     if (reformulateId && token) {
-      fetch(`${API_URL}/Tcc?tccId=${reformulateId}`, {
+      apiFetch(`${API_URL}/Tcc?tccId=${reformulateId}`, {
         headers: { Authorization: `Bearer ${token}` }
       })
         .then((res) => (res.ok ? res.json() : null))
@@ -132,7 +135,7 @@ export function useNewTccForm() {
       if (isStudent) {
         if (reformulateId) {
           // Reformulação da proposta recusada
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_URL}/Tcc/${reformulateId}/reformulate-proposal`,
             {
               method: 'PATCH',
@@ -159,7 +162,7 @@ export function useNewTccForm() {
           }
         } else {
           // Submissão inicial da proposta pelo discente
-          const response = await fetch(`${API_URL}/Tcc/proposal`, {
+          const response = await apiFetch(`${API_URL}/Tcc/proposal`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -200,7 +203,7 @@ export function useNewTccForm() {
           advisorId: data.advisorId
         };
 
-        const response = await fetch(`${API_URL}/Tcc`, {
+        const response = await apiFetch(`${API_URL}/Tcc`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

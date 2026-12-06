@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, SubmitHandler } from 'react-hook-form';
@@ -171,7 +173,7 @@ export function useTccDetails() {
     } catch {}
 
     try {
-      const res = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+      const res = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Erro ao buscar dados do TCC.');
@@ -224,7 +226,7 @@ export function useTccDetails() {
       });
 
       if (result.cancellationRequest) {
-        const detailsRes = await fetch(
+        const detailsRes = await apiFetch(
           `${API_URL}/Tcc/cancellation?tccId=${tccId}`,
           {
             headers: { Authorization: `Bearer ${token}` }
@@ -239,7 +241,7 @@ export function useTccDetails() {
       }
 
       try {
-        const advisorChangeRes = await fetch(
+        const advisorChangeRes = await apiFetch(
           `${API_URL}/Tcc/advisor-change?tccId=${tccId}`,
           {
             headers: { Authorization: `Bearer ${token}` }
@@ -270,7 +272,10 @@ export function useTccDetails() {
       const token = Cookies.get('token');
       if (!token) return;
       try {
-        const advisorsRes = await fetch(`${API_URL}/User/filter?Profile=ADVISOR`, {
+        const role = jwtDecode<DecodedToken>(token).role;
+        const roles = Array.isArray(role) ? role : [role];
+        if (!roles.some(value => ['ADVISOR', 'COORDINATOR', 'SUPERVISOR', 'ADMIN'].includes(value))) return;
+        const advisorsRes = await apiFetch(`${API_URL}/User/filter?Profile=ADVISOR`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!advisorsRes.ok) throw new Error();
@@ -293,7 +298,7 @@ export function useTccDetails() {
         const url = campiCourseId
           ? `${API_URL}/User/available-advisors/${campiCourseId}`
           : `${API_URL}/User/filter?Profile=ADVISOR`;
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -312,7 +317,7 @@ export function useTccDetails() {
   > = async (data) => {
     try {
       const token = Cookies.get('token');
-      const res = await fetch(`${API_URL}/Tcc/cancellation/request`, {
+      const res = await apiFetch(`${API_URL}/Tcc/cancellation/request`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -337,7 +342,7 @@ export function useTccDetails() {
       return;
     }
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_URL}/Tcc/cancellation/approve?tccId=${tccId}`,
         {
           method: 'POST',
@@ -364,7 +369,7 @@ export function useTccDetails() {
 
       if (advisorChangeType === 'ADVISOR_DEPARTURE') {
         // Endpoint dedicado para afastamento pelo orientador (Issue #669)
-        const res = await fetch(
+        const res = await apiFetch(
           `${API_URL}/Tcc/${tccId}/request-advisor-departure`,
           {
             method: 'POST',
@@ -389,7 +394,7 @@ export function useTccDetails() {
         toast.success('Solicitação de afastamento enviada com sucesso!');
       } else {
         // Endpoint genérico para substituição pelo estudante
-        const res = await fetch(`${API_URL}/Tcc/advisor-change/request`, {
+        const res = await apiFetch(`${API_URL}/Tcc/advisor-change/request`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -438,7 +443,7 @@ export function useTccDetails() {
   > = async (data) => {
     try {
       const token = Cookies.get('token');
-      const res = await fetch(`${API_URL}/Tcc/banking`, {
+      const res = await apiFetch(`${API_URL}/Tcc/banking`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -461,7 +466,7 @@ export function useTccDetails() {
     const method = tccData?.infoTcc.presentationDate ? 'PUT' : 'POST';
     try {
       const token = Cookies.get('token');
-      const res = await fetch(`${API_URL}/Tcc/schedule`, {
+      const res = await apiFetch(`${API_URL}/Tcc/schedule`, {
         method: method,
         headers: {
           'Content-Type': 'application/json',
@@ -501,7 +506,7 @@ export function useTccDetails() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/Tcc/schedule/email?tccId=${tccId}`, {
+      const res = await apiFetch(`${API_URL}/Tcc/schedule/email?tccId=${tccId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -528,7 +533,7 @@ export function useTccDetails() {
     }
 
     try {
-      const res = await fetch(`${API_URL}/Tcc/invite/code/${tccId}`, {
+      const res = await apiFetch(`${API_URL}/Tcc/invite/code/${tccId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -557,7 +562,7 @@ export function useTccDetails() {
         Summary: data.summary
       };
 
-      const res = await fetch(`${API_URL}/Tcc/${tccId}`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -588,7 +593,7 @@ export function useTccDetails() {
     }
     setIsConcluding(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/conclude-presentation`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/conclude-presentation`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -628,7 +633,7 @@ export function useTccDetails() {
 
     try {
       toast.info('Fazendo upload do arquivo...', { autoClose: 2000 });
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/upload-file`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/upload-file`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`
@@ -669,7 +674,7 @@ export function useTccDetails() {
     setIsUploadingFinalFile(true);
     try {
       toast.info('Enviando versão final do TCC...', { autoClose: 2000 });
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/upload-final-file`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/upload-final-file`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`
@@ -709,7 +714,7 @@ export function useTccDetails() {
 
     setIsConfirmingHardCover(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/confirm-hardcover`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/confirm-hardcover`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`
@@ -749,7 +754,7 @@ export function useTccDetails() {
 
     setIsDownloadingFinalFile(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/final-file/download`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/final-file/download`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -794,7 +799,7 @@ export function useTccDetails() {
 
     setIsForwardingToLibrary(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/forward-library`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/forward-library`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`
@@ -832,7 +837,7 @@ export function useTccDetails() {
 
     setIsConfirmingLibrary(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/confirm-library`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/confirm-library`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,

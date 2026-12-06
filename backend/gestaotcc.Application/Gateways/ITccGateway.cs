@@ -16,6 +16,7 @@ public interface ITccGateway
     Task UpdateTccInvite(TccInviteEntity tccInvite);
     Task<TccEntity?> FindTccById(long id);
     Task<TccEntity?> FindTccWorkflow(long? tccId, long userId);
+    Task<bool> TryAdvanceDevelopment(long tccId, long advisorId);
     Task<List<TccEntity>> FindAllTccByFilter(TccFilterDTO tccFilter, long campiCourseId);
     Task<TccEntity?> FindTccCancellation(long id);
     Task<TccEntity?> FindTccScheduling(long id);

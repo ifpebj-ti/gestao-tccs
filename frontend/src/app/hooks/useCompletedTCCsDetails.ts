@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -48,7 +50,7 @@ export function useCompletedTccDetails() {
     const token = Cookies.get('token');
 
     try {
-      const res = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+      const res = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Falha ao buscar detalhes do TCC.');

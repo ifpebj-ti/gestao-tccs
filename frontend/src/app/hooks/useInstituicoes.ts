@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/apiSession';
 import { useState, useCallback } from 'react';
 import Cookies from 'js-cookie';
 import { env } from 'next-runtime-env';
@@ -36,7 +37,7 @@ export const useInstituicoes = () => {
   const fetchCampis = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/Campi/all`, {
+      const res = await apiFetch(`${API_URL}/Campi/all`, {
         headers: getHeaders()
       });
       if (res.ok) {
@@ -54,7 +55,7 @@ export const useInstituicoes = () => {
 
   const createCampi = async (name: string, city: string) => {
     try {
-      const res = await fetch(`${API_URL}/Campi`, {
+      const res = await apiFetch(`${API_URL}/Campi`, {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ name, city })
@@ -74,7 +75,7 @@ export const useInstituicoes = () => {
 
   const updateCampi = async (id: number, name: string, city: string) => {
     try {
-      const res = await fetch(`${API_URL}/Campi/${id}`, {
+      const res = await apiFetch(`${API_URL}/Campi/${id}`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ name, city })
@@ -94,7 +95,7 @@ export const useInstituicoes = () => {
 
   const deleteCampi = async (id: number) => {
     try {
-      const res = await fetch(`${API_URL}/Campi/${id}`, {
+      const res = await apiFetch(`${API_URL}/Campi/${id}`, {
         method: 'DELETE',
         headers: getHeaders()
       });
@@ -113,7 +114,7 @@ export const useInstituicoes = () => {
 
   const createCourse = async (name: string, level: string, campiId: number) => {
     try {
-      const res = await fetch(`${API_URL}/Course`, {
+      const res = await apiFetch(`${API_URL}/Course`, {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ name, level, campiId })
@@ -133,7 +134,7 @@ export const useInstituicoes = () => {
 
   const updateCourse = async (id: number, name: string, level: string) => {
     try {
-      const res = await fetch(`${API_URL}/Course/${id}`, {
+      const res = await apiFetch(`${API_URL}/Course/${id}`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ name, level })
@@ -153,7 +154,7 @@ export const useInstituicoes = () => {
 
   const deleteCourse = async (id: number) => {
     try {
-      const res = await fetch(`${API_URL}/Course/${id}`, {
+      const res = await apiFetch(`${API_URL}/Course/${id}`, {
         method: 'DELETE',
         headers: getHeaders()
       });

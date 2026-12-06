@@ -143,7 +143,9 @@ public class ApplicationSecurityTests
         var body = await new StreamReader(context.Response.Body).ReadToEndAsync();
         Assert.Equal(500, context.Response.StatusCode);
         Assert.DoesNotContain("secret", body); Assert.DoesNotContain("InvalidOperationException", body);
-        Assert.Contains("traceId", body);
+        Assert.DoesNotContain("traceId", body);
+        Assert.DoesNotContain("instance", body);
+        Assert.Contains(context.Response.Headers["X-Correlation-Id"].ToString(), body);
     }
 
     [Fact]

@@ -33,6 +33,7 @@ public static class AuthenticationExtension
             callbackPath = new PathString(redirectUri.AbsolutePath);
 
         services.AddScoped<GoogleOpenIdConnectEvents>();
+        services.AddScoped<IBrowserSessionService, BrowserSessionService>();
         var authBuilder = services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -45,6 +46,17 @@ public static class AuthenticationExtension
             x.IncludeErrorDetails = false;
             x.Events = new JwtBearerEvents
             {
+                OnMessageReceived = async context =>
+                {
+                    if (!BrowserSessionService.IsBrowserRequest(context.HttpContext)) return;
+                    var sessions = context.HttpContext.RequestServices.GetRequiredService<IBrowserSessionService>();
+                    if (await sessions.Authenticate(context.HttpContext) is { } principal)
+                    {
+                        context.Principal = principal;
+                        context.Success();
+                    }
+                    else context.NoResult();
+                },
                 OnTokenValidated = async context =>
                 {
                     if (!long.TryParse(context.Principal?.FindFirst("userId")?.Value, out var userId) || userId <= 0)

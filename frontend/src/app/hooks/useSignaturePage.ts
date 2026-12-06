@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'react-toastify';
@@ -27,6 +29,7 @@ export function useSignaturePage() {
     tccId: string | null;
   } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const issuedDocument = useRef<{ key: string; proof: string } | null>(null);
 
   const params = useParams();
   const searchParams = useSearchParams();
@@ -44,7 +47,7 @@ export function useSignaturePage() {
     setIsLoading(true);
     const token = Cookies.get('token');
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_URL}/Signature/document?tccId=${tccId}&documentId=${documentId}&studentId=${studentId == "null" ? 0 : studentId}`,
         {
           headers: { Authorization: `Bearer ${token}` }
@@ -89,106 +92,41 @@ export function useSignaturePage() {
     try {
 
       let res: Response;
-      
-      // Sempre processar documentHtml se existir, para injetar valores e converter para PDF no backend
       if (documentHtml) {
-        // Capturar HTML preenchido no iframe
-        let currentHtml = documentHtml;
-        if (iframeRef.current && iframeRef.current.contentDocument) {
-          const doc = iframeRef.current.contentDocument;
-          
-          // Propagar valores dos inputs para os atributos HTML para captura
-          const inputs = doc.querySelectorAll('input');
-          inputs.forEach(input => {
-             if (input.type === 'checkbox' || input.type === 'radio') {
-               if (input.checked) input.setAttribute('checked', 'checked');
-               else input.removeAttribute('checked');
-             } else {
-               input.setAttribute('value', input.value);
-             }
-          });
-          const textareas = doc.querySelectorAll('textarea');
-          textareas.forEach(textarea => {
-             textarea.textContent = textarea.value;
-          });
-          
-          currentHtml = doc.documentElement.outerHTML;
-          
-          // Se temos os dados do formulário externo, usamos eles diretamente!
-          if (scheduleData && scheduleData.date && scheduleData.time && scheduleData.location) {
-             const [year, month, day] = scheduleData.date.split('-');
-             const dataFormatada = `${day}/${month}/${year}`;
-             const horaFormatada = scheduleData.time.replace(':', 'h');
-             
-             currentHtml = currentHtml.replace(/<input[^>]*name="data_defesa"[^>]*>/i, dataFormatada);
-             currentHtml = currentHtml.replace(/<input[^>]*name="hora_defesa"[^>]*>/i, horaFormatada);
-             currentHtml = currentHtml.replace(/<input[^>]*name="local_defesa"[^>]*>/i, scheduleData.location);
-          } else {
-            // Fallback original: tenta ler as informações (Anexo VIII) diretamente do iframe
-            const dataDefesaInput = doc.querySelector('input[name="data_defesa"]') as HTMLInputElement;
-            const horaDefesaInput = doc.querySelector('input[name="hora_defesa"]') as HTMLInputElement;
-            const localDefesaInput = doc.querySelector('input[name="local_defesa"]') as HTMLInputElement;
+        const doc = iframeRef.current?.contentDocument;
+        const fields = Array.from(doc?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea') ?? [],
+          field => field.tagName === 'INPUT' && ['checkbox', 'radio'].includes(field.type)
+            ? String((field as HTMLInputElement).checked)
+            : field.value);
+        const localSchedule = scheduleData ?? (doc ? {
+          date: doc.querySelector<HTMLInputElement>('input[name="data_defesa"]')?.value,
+          time: doc.querySelector<HTMLInputElement>('input[name="hora_defesa"]')?.value,
+          location: doc.querySelector<HTMLInputElement>('input[name="local_defesa"]')?.value
+        } : undefined);
 
-            if (dataDefesaInput && horaDefesaInput && localDefesaInput) {
-              const dataDefesa = dataDefesaInput.value;
-              const horaDefesa = horaDefesaInput.value;
-              const localDefesa = localDefesaInput.value;
-              
-              if (dataDefesa && horaDefesa && localDefesa) {
-                 
-                 const [year, month, day] = dataDefesa.split('-');
-                 const dataFormatada = `${day}/${month}/${year}`;
-                 const horaFormatada = horaDefesa.replace(':', 'h');
-                 
-                 currentHtml = currentHtml.replace(/<input[^>]*name="data_defesa"[^>]*>/i, dataFormatada);
-                 currentHtml = currentHtml.replace(/<input[^>]*name="hora_defesa"[^>]*>/i, horaFormatada);
-                 currentHtml = currentHtml.replace(/<input[^>]*name="local_defesa"[^>]*>/i, localDefesa);
-
-                 try {
-                     await fetch(`${API_URL}/Tcc/${tccId}/schedule-info`, {
-                        method: 'POST',
-                        headers: { 
-                          Authorization: `Bearer ${token}`,
-                          'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                          scheduleDate: dataDefesa,
-                          scheduleTime: horaDefesa,
-                          scheduleLocation: localDefesa,
-                          idTcc: Number(tccId)
-                        })
-                     });
-                 } catch (e) {
-                     console.error("Erro ao salvar infos de agendamento", e);
-                 }
-              }
-            }
-          }
-        }
-
-        res = await fetch(`${API_URL}/Signature/document/download/html`, {
+        res = await apiFetch(`${API_URL}/Signature/document/download/html`, {
           method: 'POST',
-          headers: { 
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json' 
-          },
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-             TccId: Number(tccId),
-             DocumentId: Number(documentId),
-             StudentId: studentId,
-             HtmlContent: currentHtml
+            tccId: Number(tccId),
+            documentId: Number(documentId),
+            studentId,
+            fields,
+            scheduleDate: localSchedule?.date || undefined,
+            scheduleTime: localSchedule?.time || undefined,
+            scheduleLocation: localSchedule?.location || undefined
           })
         });
       } else {
-        res = await fetch(
+        res = await apiFetch(
           `${API_URL}/Signature/document/download?tccId=${tccId}&documentId=${documentId}&studentId=${studentId}`,
-          {
-            headers: { Authorization: `Bearer ${token}` }
-          }
+          { headers: { Authorization: `Bearer ${token}` } }
         );
       }
-
       if (!res.ok) throw new Error('Erro ao baixar o documento.');
+      const proof = res.headers.get('X-Gradus-Document-Proof');
+      if (!proof) throw new Error('O servidor não emitiu o PDF oficial.');
+      issuedDocument.current = { key: `${tccId}/${documentId}`, proof };
 
       let filename = docNameFromParams || documentName;
 
@@ -231,9 +169,13 @@ export function useSignaturePage() {
     }
   };
 
-  const handleSignDocument = async (scheduleData?: { date: string, time: string, location: string }) => {
+  const handleSignDocument = async () => {
     if (!selectedFile) {
       toast.warn('Por favor, selecione um arquivo para assinar.');
+      return;
+    }
+    if (issuedDocument.current?.key !== `${tccId}/${documentId}`) {
+      toast.error('Baixe o PDF oficial nesta tela antes de enviá-lo assinado.');
       return;
     }
     setIsSubmitting(true);
@@ -253,31 +195,30 @@ export function useSignaturePage() {
     formData.append('TccId', tccId!);
     formData.append('DocumentId', documentId);
     formData.append('UserId', userId);
-
-    if (scheduleData) {
-      if (scheduleData.date) formData.append('ScheduleDate', scheduleData.date);
-      if (scheduleData.time) formData.append('ScheduleTime', scheduleData.time);
-      if (scheduleData.location) formData.append('ScheduleLocation', scheduleData.location);
-    }
+    formData.append('DocumentProof', issuedDocument.current.proof);
 
     try {
       if (tccFile) {
         const formDataTcc = new FormData();
         formDataTcc.append('file', tccFile);
         
-        await fetch(`${API_URL}/Tcc/${tccId}/upload-file`, {
+        await apiFetch(`${API_URL}/Tcc/${tccId}/upload-file`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
           body: formDataTcc
         });
       }
 
-      const res = await fetch(`${API_URL}/Signature`, {
+      const res = await apiFetch(`${API_URL}/Signature`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData
       });
-      if (!res.ok) throw new Error('Erro ao submeter a assinatura.');
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        toast.error(error?.detail ?? error?.message ?? 'Erro ao submeter a assinatura.');
+        return;
+      }
       const isDefesaDoc =
         documentName.toUpperCase().includes('ATA') ||
         documentName.toUpperCase().includes('AVALIATIVA') ||
@@ -296,7 +237,7 @@ export function useSignaturePage() {
           const decoded = jwtDecode<DecodedToken>(token);
           const roles = Array.isArray(decoded.role) ? decoded.role : [decoded.role];
           if (roles.includes('ADVISOR') && tccId) {
-            const tccResponse = await fetch(`${API_URL}/Tcc?tccId=${tccId}`, {
+            const tccResponse = await apiFetch(`${API_URL}/Tcc?tccId=${tccId}`, {
               headers: { Authorization: `Bearer ${token}` },
               cache: 'no-store'
             });

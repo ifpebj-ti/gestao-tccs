@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { env } from 'next-runtime-env';
 
 import Cookies from 'js-cookie';
+import { apiFetch, storeBrowserSession } from '@/lib/apiSession';
 import { useState, useEffect } from 'react';
 
 interface Course {
@@ -111,6 +112,7 @@ export function useAutoRegister() {
       // Passo 1: Autocadastro do estudante com senha
       const autoRegisterResponse = await fetch(`${API_URL}/User/autoregister`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json'
         },
@@ -128,7 +130,7 @@ export function useAutoRegister() {
       }
 
       // Passo 2: Login automático
-      const loginResponse = await fetch(`${API_URL}/Auth/login`, {
+      const loginResponse = await apiFetch(`${API_URL}/Auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -141,10 +143,10 @@ export function useAutoRegister() {
 
       if (loginResponse.ok) {
         const result = await loginResponse.json();
-        const token = result.accessToken;
-
-        if (token) {
-          Cookies.set('token', token, { expires: 1 });
+        if (typeof result.session !== 'string' || !storeBrowserSession(result.session)) {
+          toast.error('Cadastro concluído. Entre com seu e-mail e sua senha.');
+          push('/');
+          return;
         }
 
         if (typeof window !== 'undefined') {

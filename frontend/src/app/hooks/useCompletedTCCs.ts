@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useState, useEffect } from 'react';
 import Cookies from 'js-cookie';
 import { toast } from 'react-toastify';
@@ -36,7 +38,7 @@ export function useCompletedTCCs(tccId?: string | null, semesterId?: number | nu
         if (semesterId) {
           url += `&SemesterId=${semesterId}`;
         }
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error('Falha ao buscar TCCs concluídos.');
@@ -49,7 +51,7 @@ export function useCompletedTCCs(tccId?: string | null, semesterId?: number | nu
     
     const fetchDetails = async (id: string) => {
       try {
-        const res = await fetch(`${API_URL}/Tcc?tccId=${id}`, {
+        const res = await apiFetch(`${API_URL}/Tcc?tccId=${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error('Falha ao buscar detalhes do TCC.');

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState } from 'react';
 import { CalendarDays, ClipboardCheck, ClipboardList, MapPin, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -60,7 +62,7 @@ export default function BankingPage() {
           return;
         }
         const query = `?UserId=${encodeURIComponent(userId)}&StatusTcc=IN_PROGRESS&StepTcc=PRESENTATION_AND_EVALUATION`;
-        const response = await fetch(`${apiUrl}/Tcc/filter${query}`, {
+        const response = await apiFetch(`${apiUrl}/Tcc/filter${query}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store'
         });
