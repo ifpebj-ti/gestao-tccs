@@ -280,13 +280,7 @@ export default function SignatureClient() {
 
         <Button
           variant="accent"
-          onClick={() =>
-            handleSignDocument({
-              date: scheduleDate,
-              time: scheduleTime,
-              location: scheduleLocation
-            })
-          }
+          onClick={handleSignDocument}
           disabled={
             !downloadClicked ||
             !selectedFile ||

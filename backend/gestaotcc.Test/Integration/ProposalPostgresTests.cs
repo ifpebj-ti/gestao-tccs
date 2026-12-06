@@ -68,6 +68,55 @@ public class ProposalPostgresTests : IAsyncLifetime
         Substitute.For<IProfileGateway>(), Substitute.For<IEmailGateway>(), new SemesterGateway(context), Substitute.For<IAppLoggerGateway<SubmitTccProposalUseCase>>(), new ProposalGateway(context));
 
     [ProposalPostgresFact]
+    public async Task ReadingSignedWorkflowDoesNotAdvanceUntilTheLinkedAdvisorRequestsIt()
+    {
+        long tccId;
+        await using (var setup = Context())
+        {
+            var advisor = await setup.Users.Include(user => user.Profile).SingleAsync(user => user.Id == advisorId);
+            var student = await setup.Users.Include(user => user.Profile).SingleAsync(user => user.Id == ownerId);
+            var documentType = new gestaotcc.Domain.Entities.DocumentType.DocumentTypeEntity
+            {
+                Name = "Acompanhamento", SignatureOrder = 3, MethodSignature = "ONLY_DOCS",
+                Profiles = [advisor.Profile.Single()]
+            };
+            var tcc = new TccEntity
+            {
+                Title = "TCC em acompanhamento", Status = "IN_PROGRESS",
+                Step = "DEVELOPMENT_AND_MONITORING", CreationDate = DateTime.UtcNow,
+                UserTccs = [new() { User = advisor, Profile = advisor.Profile.Single(), BindingDate = DateTime.UtcNow },
+                    new() { User = student, Profile = student.Profile.Single(), BindingDate = DateTime.UtcNow }],
+                Documents = [new()
+                {
+                    DocumentType = documentType, FileName = "acompanhamento.pdf",
+                    Signatures = [new() { User = advisor, SignatureDate = DateTime.UtcNow }]
+                }]
+            };
+            setup.Tccs.Add(tcc);
+            await setup.SaveChangesAsync();
+            tccId = tcc.Id;
+        }
+
+        await using (var reader = Context())
+        {
+            var gateway = new TccGateway(reader);
+            var read = new FindTccWorkflowUseCase(gateway, new DocumentTypeGateway(reader),
+                Substitute.For<IAppLoggerGateway<FindTccWorkflowUseCase>>());
+            Assert.True((await read.Execute(tccId, advisorId)).Data.CanAdvanceDevelopment);
+            Assert.False((await read.Execute(tccId, ownerId)).Data.CanAdvanceDevelopment);
+            Assert.Equal("DEVELOPMENT_AND_MONITORING", (await reader.Tccs.AsNoTracking().SingleAsync()).Step);
+            Assert.Equal(404, (await new AdvanceTccDevelopmentUseCase(gateway, new DocumentTypeGateway(reader)).Execute(tccId, otherOwnerId)).ErrorDetails?.Status);
+        }
+
+        await using (var writer = Context())
+            Assert.True((await new AdvanceTccDevelopmentUseCase(new TccGateway(writer), new DocumentTypeGateway(writer)).Execute(tccId, advisorId)).IsSuccess);
+
+        await using var verify = Context();
+        Assert.Equal("PREPARATION_FOR_PRESENTATION", (await verify.Tccs.AsNoTracking().SingleAsync()).Step);
+        Assert.True((await new AdvanceTccDevelopmentUseCase(new TccGateway(verify), new DocumentTypeGateway(verify)).Execute(tccId, advisorId)).IsSuccess);
+    }
+
+    [ProposalPostgresFact]
     public async Task ConcurrentPasswordResetsConsumeTheCodeOnlyOnce()
     {
         long codeId;
@@ -262,7 +311,7 @@ public class ProposalPostgresTests : IAsyncLifetime
             Substitute.For<IDocumentTypeGateway>(), new gestaotcc.Application.UseCases.AccessCode.CreateAccessCodeUseCase(Substitute.For<IAppLoggerGateway<gestaotcc.Application.UseCases.AccessCode.CreateAccessCodeUseCase>>()),
             hash, Substitute.For<IAppLoggerGateway<gestaotcc.Application.UseCases.User.AutoRegisterUseCase>>());
         var student = await register.Execute(new("Aluno futuro", "late@example.com", "TEST-2026", "123.456.789-09", "81999999999", "Teste",
-            gestaotcc.Domain.Enums.ShiftType.MORNING, course.CourseId, course.CampiId, "SenhaTeste123!"), "verificacao-ficticia");
+            gestaotcc.Domain.Enums.ShiftType.MORNING, course.CourseId, course.CampiId, "SenhaTeste123!"), "verificacao-ficticia", _ => true);
         Assert.True(student.IsSuccess);
         Assert.Equal(0, await context.UserTccs.CountAsync(x => x.UserId == student.Data.Id));
         Assert.Empty(await tccGateway.FindAllTccByFilter(new(advisorId, "PENDING_APPROVAL"), 0));

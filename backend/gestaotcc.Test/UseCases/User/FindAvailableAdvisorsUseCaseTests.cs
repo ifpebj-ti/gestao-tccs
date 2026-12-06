@@ -43,12 +43,14 @@ public class FindAvailableAdvisorsUseCaseTests
             Id = 101,
             Name = "Dr. Roberto",
             Email = "roberto@ifpe.edu.br",
+            Status = "ACTIVE",
             CampiCourse = campiCourse,
             Profile = new List<ProfileEntity> { advisorProfile }
         };
         advisorProfile.Users.Add(advisor1);
 
-        var advisorList = new List<UserEntity> { advisor1 };
+        var inactive = new UserEntity { Id = 102, Status = "INACTIVE", Profile = [advisorProfile] };
+        var advisorList = new List<UserEntity> { advisor1, inactive };
 
         _userGateway.FindAllByFilter(
             Arg.Is<UserFilterDTO>(f => f.Profile == RoleType.ADVISOR.ToString()),
@@ -64,9 +66,6 @@ public class FindAvailableAdvisorsUseCaseTests
         result.Data.Should().HaveCount(1);
         result.Data.First().Id.Should().Be(101);
         result.Data.First().Name.Should().Be("Dr. Roberto");
-        result.Data.First().Email.Should().Be("roberto@ifpe.edu.br");
-        result.Data.First().Profile.Should().Be("ADVISOR");
-        result.Data.First().Course.Should().Be("Engenharia de Software");
 
         await _userGateway.Received(1).FindAllByFilter(
             Arg.Is<UserFilterDTO>(f => f.Profile == RoleType.ADVISOR.ToString()),

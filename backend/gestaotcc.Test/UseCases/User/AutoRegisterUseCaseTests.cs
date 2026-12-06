@@ -91,7 +91,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -154,7 +154,7 @@ public class AutoRegisterUseCaseTests
         _emailGateway.Send(Arg.Any<gestaotcc.Domain.Dtos.Email.SendEmailDTO>()).Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -179,7 +179,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.FindByEmail(dto.Email).Returns(Task.FromResult<UserEntity?>(existingUser));
 
         // Act
-        var result = await _useCase.Execute(dto, "secret_salt");
+        var result = await _useCase.Execute(dto, "secret_salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -204,7 +204,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(null));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -237,7 +237,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(alreadyUsedInvite));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -268,7 +268,7 @@ public class AutoRegisterUseCaseTests
         _tccGateway.FindInviteTccByEmail(dto.Email).Returns(Task.FromResult<TccInviteEntity?>(expiredInvite));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -307,7 +307,7 @@ public class AutoRegisterUseCaseTests
         _courseGateway.FindAllCampis().Returns(Task.FromResult(new List<gestaotcc.Domain.Entities.Campi.CampiEntity>()));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.False(result.IsSuccess);
@@ -360,7 +360,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -404,7 +404,7 @@ public class AutoRegisterUseCaseTests
         _userGateway.Save(Arg.Any<UserEntity>()).Returns(Task.CompletedTask);
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -471,7 +471,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -549,7 +549,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -687,7 +687,7 @@ public class AutoRegisterUseCaseTests
             .Returns(Task.FromResult(ResultPattern<bool>.FailureResult("Falha temporária de SMTP", 500)));
 
         // Act
-        var result = await _useCase.Execute(dto, "salt");
+        var result = await _useCase.Execute(dto, "salt", _ => true);
 
         // Assert
         Assert.True(result.IsSuccess);

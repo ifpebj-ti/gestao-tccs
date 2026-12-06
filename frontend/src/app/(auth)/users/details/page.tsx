@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { FormSelect } from '@/components/ui/form-select';
 
 import { PageState } from '@/components/layout/PageState';
@@ -151,7 +153,7 @@ function EditUserForm() {
         }
 
         const endpoint = `${API_URL}/User/${id}`;
-        const res = await fetch(endpoint, {
+        const res = await apiFetch(endpoint, {
           headers: { Authorization: `Bearer ${token}` }
         });
 

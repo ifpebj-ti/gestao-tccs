@@ -28,6 +28,44 @@ public class SubmitTccProposalUseCaseTests
         _useCase = new SubmitTccProposalUseCase(_userGateway, _tccGateway, _profileGateway, _emailGateway, _semesterGateway, _logger);
     }
 
+    [Theory]
+    [InlineData("COORDINATOR", "ACTIVE", 7)]
+    [InlineData("SUPERVISOR", "ACTIVE", 7)]
+    [InlineData("ADVISOR", "INACTIVE", 7)]
+    [InlineData("ADVISOR", "ACTIVE", 8)]
+    [InlineData("ADVISOR", "ACTIVE", null)]
+    public async Task SubmitRejectsIneligibleAdvisor(string role, string status, int campiCourseId)
+    {
+        _userGateway.FindById(1).Returns(new UserEntity { Id = 1, CampiCourseId = 7, Profile = [new() { Role = "STUDENT" }] });
+        _userGateway.FindById(2).Returns(new UserEntity { Id = 2, CampiCourseId = campiCourseId, Status = status, Profile = [new() { Role = role }] });
+
+        Assert.Equal(400, (await _useCase.Execute(new("Proposta", "Resumo", 2), 1)).ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Save(Arg.Any<TccEntity>());
+    }
+
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(2, " ORIENTADOR@example.com ")]
+    public async Task SubmitKeepsAdvisorSeparateFromStudents(long advisorId, string? invitedEmail)
+    {
+        _userGateway.FindById(1).Returns(new UserEntity
+        {
+            Id = 1, Email = "aluna@example.com", CampiCourseId = 7, Status = "ACTIVE",
+            Profile = [new() { Role = "STUDENT" }, new() { Role = "ADVISOR" }]
+        });
+        _userGateway.FindById(2).Returns(new UserEntity
+        {
+            Id = 2, Email = "orientador@example.com", CampiCourseId = 7, Status = "ACTIVE",
+            Profile = [new() { Role = "ADVISOR" }]
+        });
+        _tccGateway.FindAllTccByFilter(Arg.Any<TccFilterDTO>(), 0).Returns(new List<TccEntity>());
+
+        var result = await _useCase.Execute(new("Proposta", "Resumo", advisorId, invitedEmail is null ? [] : [invitedEmail]), 1);
+
+        Assert.Equal(400, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Save(Arg.Any<TccEntity>());
+    }
+
     [Fact]
     public async Task Execute_ShouldReturnSuccess_WhenProposalIsSubmitted()
     {
@@ -36,6 +74,7 @@ public class SubmitTccProposalUseCaseTests
         {
             Id = 1,
             Name = "Aluno Silva",
+            CampiCourseId = 7,
             Email = "aluno@discente.ifpe.edu.br",
             Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.STUDENT.ToString() } }
         };
@@ -44,6 +83,8 @@ public class SubmitTccProposalUseCaseTests
         {
             Id = 2,
             Name = "Prof. Orientador",
+            Status = "ACTIVE",
+            CampiCourseId = 7,
             Email = "orientador@ifpe.edu.br",
             Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.ADVISOR.ToString() } }
         };
@@ -139,12 +180,15 @@ public class SubmitTccProposalUseCaseTests
         {
             Id = 1,
             Name = "Aluno",
+            CampiCourseId = 7,
             Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.STUDENT.ToString() } }
         };
         var advisor = new UserEntity
         {
             Id = 2,
             Name = "Orientador",
+            Status = "ACTIVE",
+            CampiCourseId = 7,
             Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.ADVISOR.ToString() } }
         };
 

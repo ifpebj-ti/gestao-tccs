@@ -197,10 +197,19 @@ public class FindTccWorkflowUseCaseTests
         Assert.False(secondDetail.IsSigned);
     }
 
-    [Fact]
-    public async Task Execute_ShouldAdvanceStep_WhenAllDevelopmentDocumentsSigned()
+    [Theory]
+    [InlineData("IN_PROGRESS", true, true, 200)]
+    [InlineData("IN_PROGRESS", false, true, 409)]
+    [InlineData("IN_PROGRESS", true, false, 404)]
+    [InlineData("CANCELLED", true, true, 409)]
+    [InlineData("IN_PROGRESS", true, true, 409, true)]
+    [InlineData("IN_PROGRESS", true, true, 409, false, "PENDING_SIGNATURES")]
+    [InlineData("IN_PROGRESS", true, true, 409, false, "PENDING_COORDINATION")]
+    [InlineData("IN_PROGRESS", true, true, 200, false, "APPROVED")]
+    [InlineData("IN_PROGRESS", true, true, 409, false, null, false)]
+    public async Task WorkflowReadDoesNotWriteAndOnlyAuthorizedWriteAdvances(string status, bool signed, bool asAdvisor,
+        int outcome, bool missingRequiredDocument = false, string? changeStatus = null, bool updateSucceeded = true)
     {
-        // Arrange — step DEVELOPMENT_AND_MONITORING com todos docs assinados → avança para PREPARATION_FOR_PRESENTATION
         var step = StepTccType.DEVELOPMENT_AND_MONITORING.ToString();
 
         var studentProfile = new ProfileEntity { Role = RoleType.STUDENT.ToString(), DocumentTypes = new List<DocumentTypeEntity>() };
@@ -223,7 +232,7 @@ public class FindTccWorkflowUseCaseTests
             DocumentTypeId = docType.Id,
             DocumentType = docType,
             User = userStudent,
-            Signatures = new List<SignatureEntity> { new SignatureEntity { User = userStudent, UserId = userStudent.Id } }
+            Signatures = signed ? [new SignatureEntity { User = userStudent, UserId = userStudent.Id }] : []
         };
 
         studentProfile.DocumentTypes.Add(docType);
@@ -232,6 +241,7 @@ public class FindTccWorkflowUseCaseTests
         {
             Id = 789,
             Step = step,
+            Status = status,
             Documents = new List<DocumentEntity> { signedDoc },
             UserTccs = new List<UserTccEntity>
             {
@@ -242,17 +252,32 @@ public class FindTccWorkflowUseCaseTests
         };
 
         _tccGateway.FindTccWorkflow(Arg.Any<long?>(), Arg.Any<long>()).Returns(tcc);
-        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
-        _tccGateway.Update(Arg.Any<TccEntity>()).Returns(Task.CompletedTask);
-
+        var documentTypes = new List<DocumentTypeEntity> { docType };
+        if (missingRequiredDocument)
+            documentTypes.Add(new() { Id = 31, Name = "Outro anexo obrigatório", SignatureOrder = 3 });
+        if (changeStatus is not null)
+            tcc.AdvisorChanges.Add(new() { Status = changeStatus });
+        _documentTypeGateway.FindAll().Returns(documentTypes);
         // Act
-        var result = await _useCase.Execute(tcc.Id, 1);
+        var requester = asAdvisor ? userAdvisor.Id : userStudent.Id;
+        var result = await _useCase.Execute(tcc.Id, requester);
 
         // Assert
         Assert.True(result.IsSuccess);
-        // O step deve ter avançado
-        Assert.Equal(StepTccType.PREPARATION_FOR_PRESENTATION.ToString(), tcc.Step);
-        await _tccGateway.Received(1).Update(tcc);
+        Assert.Equal(outcome == 200 || !updateSucceeded, result.Data.CanAdvanceDevelopment);
+        Assert.Equal(3, result.Data.Step);
+        Assert.Equal(step, tcc.Step);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+        await _tccGateway.DidNotReceive().TryAdvanceDevelopment(Arg.Any<long>(), Arg.Any<long>());
+
+        _tccGateway.TryAdvanceDevelopment(tcc.Id, userAdvisor.Id).Returns(updateSucceeded);
+        var write = await new AdvanceTccDevelopmentUseCase(_tccGateway, _documentTypeGateway).Execute(tcc.Id, requester);
+        Assert.Equal(outcome == 200, write.IsSuccess);
+        if (outcome == 200 || !updateSucceeded)
+            await _tccGateway.Received(1).TryAdvanceDevelopment(tcc.Id, userAdvisor.Id);
+        else
+            await _tccGateway.DidNotReceive().TryAdvanceDevelopment(Arg.Any<long>(), Arg.Any<long>());
+        if (write.IsFailure) Assert.Equal(outcome, write.ErrorDetails?.Status);
     }
 
     [Fact]
@@ -361,7 +386,7 @@ public class FindTccWorkflowUseCaseTests
             User = null,
             Signatures = new List<SignatureEntity>
             {
-                new SignatureEntity { User = userStudent }
+                new SignatureEntity { UserId = userStudent.Id }
             }
         };
 
@@ -371,8 +396,8 @@ public class FindTccWorkflowUseCaseTests
             User = userStudent,
             Signatures = new List<SignatureEntity>
             {
-                new SignatureEntity { User = userStudent },
-                new SignatureEntity { User = userAdvisor }
+                new SignatureEntity { UserId = userStudent.Id },
+                new SignatureEntity { UserId = userAdvisor.Id }
             }
         };
 

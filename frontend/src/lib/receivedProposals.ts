@@ -1,3 +1,5 @@
+import { apiFetch } from '@/lib/apiSession';
+
 export interface ReceivedProposal {
   tccId: number;
   title: string;
@@ -12,7 +14,7 @@ async function request(
   path: string,
   init?: RequestInit
 ) {
-  const response = await fetch(`${base}/Tcc${path}`, {
+  const response = await apiFetch(`${base}/Tcc${path}`, {
     ...init,
     cache: 'no-store',
     headers: { Authorization: `Bearer ${token}`, ...init?.headers }

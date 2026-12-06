@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { apiFetch } from '@/lib/apiSession';
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -257,7 +259,7 @@ export default function CoordinationPendingPage() {
 
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/Tcc/coordination-pending`, {
+      const res = await apiFetch(`${API_URL}/Tcc/coordination-pending`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Erro ao buscar pendências.');
@@ -282,7 +284,7 @@ export default function CoordinationPendingPage() {
 
     setActionLoadingId(selectedTccId);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${selectedTccId}/confirm-hardcover`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${selectedTccId}/confirm-hardcover`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -311,7 +313,7 @@ export default function CoordinationPendingPage() {
 
     setActionLoadingId(selectedTccId);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${selectedTccId}/forward-library`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${selectedTccId}/forward-library`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -343,7 +345,7 @@ export default function CoordinationPendingPage() {
     if (!token) return;
     setActionLoadingId(item.tccId);
     try {
-      const res = await fetch(`${API_URL}/Tcc/${item.tccId}/advisor-change/${approve ? 'approve' : 'reject'}`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${item.tccId}/advisor-change/${approve ? 'approve' : 'reject'}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, ...(approve ? {} : { 'Content-Type': 'application/json' }) },
         ...(approve ? {} : { body: JSON.stringify({ reviewNotes }) })
@@ -366,7 +368,7 @@ export default function CoordinationPendingPage() {
     const tab = window.open('about:blank', '_blank');
     if (!tab) { toast.error('Permita pop-ups para abrir o PDF assinado.'); return; }
     try {
-      const res = await fetch(`${API_URL}/Tcc/${item.tccId}/files/${item.documentId}/preview`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await apiFetch(`${API_URL}/Tcc/${item.tccId}/files/${item.documentId}/preview`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) {
         const problem = await res.json().catch(() => null);
         throw new Error(problem?.detail || problem?.message || `Falha ao carregar o documento (HTTP ${res.status}).`);

@@ -8,6 +8,7 @@ using gestaotcc.Domain.Entities.TccSchedule;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Entities.UserTcc;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Errors;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
@@ -23,7 +24,10 @@ public class ConcludePresentationUseCaseTests
 
     public ConcludePresentationUseCaseTests()
     {
-        _useCase = new ConcludePresentationUseCase(_tccGateway, _profileGateway, _emailGateway, _logger);
+        var proposals = Substitute.For<IProposalGateway>();
+        proposals.Atomic(Arg.Any<Func<Task<ResultPattern<TccEntity>>>>())
+            .Returns(call => call.Arg<Func<Task<ResultPattern<TccEntity>>>>()());
+        _useCase = new ConcludePresentationUseCase(_tccGateway, _profileGateway, _emailGateway, _logger, proposals);
     }
 
     [Fact]
@@ -83,7 +87,8 @@ public class ConcludePresentationUseCaseTests
             Id = 1,
             Title = "Sistema de TCC",
             Status = StatusTccType.IN_PROGRESS.ToString(),
-            TccSchedule = new TccScheduleEntity(1, DateTime.UtcNow.AddDays(1), "Sala 101", 1)
+            Step = nameof(StepTccType.PRESENTATION_AND_EVALUATION),
+            TccSchedule = new TccScheduleEntity(1, DateTime.UtcNow.AddHours(-5), "Sala 101", 1)
         };
         tcc.UserTccs.Add(new UserTccEntity
         {
@@ -119,6 +124,11 @@ public class ConcludePresentationUseCaseTests
         Assert.True(externalMember.TokenExpiryDate > DateTime.UtcNow);
         // Garante que tentou enviar e-mail para o examinador externo
         await _emailGateway.Received().Send(Arg.Is<SendEmailDTO>(e => e.Recipient == "ext@teste.com"));
+        var token = externalMember.AccessToken;
+        Assert.Equal(409, (await _useCase.Execute(1, 10)).ErrorDetails?.Status);
+        Assert.Equal(token, externalMember.AccessToken);
+        await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(e => e.Recipient == "ext@teste.com"));
     }
 
     [Fact]
@@ -129,7 +139,10 @@ public class ConcludePresentationUseCaseTests
         {
             Id = 1,
             Title = "Sistema de TCC",
-            Status = StatusTccType.IN_PROGRESS.ToString()
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = nameof(StepTccType.PRESENTATION_AND_EVALUATION),
+            TccSchedule = new(1, DateTime.UtcNow.AddHours(-5), "Sala 101", 1),
+            BankingMembers = [new("Examinador", "ext@teste.com", "Examinador Externo", "prévio", 1)]
         };
         tcc.UserTccs.Add(new UserTccEntity
         {
@@ -146,6 +159,7 @@ public class ConcludePresentationUseCaseTests
         Assert.False(result.IsSuccess);
         Assert.Equal(500, result.ErrorDetails?.Status);
         Assert.Equal("Erro ao concluir a apresentação do TCC.", result.Message);
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
     [Fact]
@@ -156,7 +170,9 @@ public class ConcludePresentationUseCaseTests
         {
             Id = 1,
             Title = "Sistema de TCC",
-            Status = StatusTccType.IN_PROGRESS.ToString()
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = nameof(StepTccType.PRESENTATION_AND_EVALUATION),
+            TccSchedule = new(1, DateTime.UtcNow.AddHours(-5), "Sala 101", 1)
         };
         tcc.UserTccs.Add(new UserTccEntity
         {
@@ -187,7 +203,9 @@ public class ConcludePresentationUseCaseTests
         {
             Id = 1,
             Title = "Sistema de TCC",
-            Status = StatusTccType.IN_PROGRESS.ToString()
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = nameof(StepTccType.PRESENTATION_AND_EVALUATION),
+            TccSchedule = new(1, DateTime.UtcNow.AddHours(-5), "Sala 101", 1)
         };
         tcc.UserTccs.Add(new UserTccEntity
         {
@@ -213,5 +231,26 @@ public class ConcludePresentationUseCaseTests
         // Deve capturar a exceção de e-mail e ainda assim concluir a apresentação com sucesso
         Assert.True(result.IsSuccess);
         await _tccGateway.Received(1).Update(tcc);
+    }
+
+    [Theory]
+    [InlineData("DEVELOPMENT_AND_MONITORING", -300, true)]
+    [InlineData("PRESENTATION_AND_EVALUATION", null, true)]
+    [InlineData("PRESENTATION_AND_EVALUATION", 60, true)]
+    [InlineData("PRESENTATION_AND_EVALUATION", -60, true)]
+    [InlineData("PRESENTATION_AND_EVALUATION", -300, false)]
+    public async Task InvalidDefenseStateCannotOpenEvaluation(string step, int? minutesFromNow, bool withExaminer)
+    {
+        var tcc = new TccEntity
+        {
+            Id = 1, Status = nameof(StatusTccType.IN_PROGRESS), Step = step,
+            TccSchedule = minutesFromNow is int minutes ? new(1, DateTime.UtcNow.AddMinutes(minutes), "Sala 101", 1) : null,
+            UserTccs = [new() { UserId = 10, Profile = new() { Role = "ADVISOR" } }],
+            BankingMembers = withExaminer ? [new("Examinador", "external@example.test", "Examinador Externo", "", 1)] : []
+        };
+        _tccGateway.FindTccScheduling(1).Returns(tcc);
+        Assert.Equal(409, (await _useCase.Execute(1, 10)).ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 }

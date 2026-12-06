@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useCallback, useEffect, useState } from 'react';
 import Cookies from 'js-cookie';
 import { env } from 'next-runtime-env';
@@ -24,7 +26,7 @@ export function useStudentNavigation(
       try {
         const responses = await Promise.all(
           ['COMPLETED', 'IN_PROGRESS'].map((status) =>
-            fetch(
+            apiFetch(
               `${API_URL}/Tcc/filter?userId=${encodeURIComponent(userId)}&StatusTcc=${status}`,
               {
                 headers: { Authorization: `Bearer ${token}` },

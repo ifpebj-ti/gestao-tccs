@@ -23,6 +23,7 @@ public static class CorsExtension
                     policy.WithOrigins(allowedOrigins.ToArray())
                         .AllowAnyHeader()
                         .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                        .WithExposedHeaders(OfficialDocumentSigning.ProofHeader, "X-Correlation-Id", "Content-Disposition")
                         .AllowCredentials();
                 });
         });

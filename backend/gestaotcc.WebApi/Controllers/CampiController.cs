@@ -1,6 +1,9 @@
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.UseCases;
 using gestaotcc.Application.UseCases.Campi;
 using gestaotcc.Domain.Dtos.Campi;
+using gestaotcc.WebApi.Validators;
+using gestaotcc.WebApi.Validators.Campi;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -78,8 +81,12 @@ public class CampiController: ControllerBase
         [FromServices] CreateCampiUseCase createCampiUseCase,
         [FromBody] CreateCampiDTO dto)
     {
-        var result = await createCampiUseCase.Execute(dto);
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        var validation = await new CreateCampiValidator().ValidateAsync(dto);
+        if (!validation.IsValid) throw new ValidatorException(validation.ToString());
+        var actorId = User.FindFirst("userId")?.Value;
+        if (actorId is null) return Unauthorized();
+        var result = await createCampiUseCase.Execute(dto, new AuditActor(actorId, HttpContext.TraceIdentifier));
+        if (result.IsFailure) return StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status400BadRequest, result.ErrorDetails);
         return Ok();
     }
 
@@ -90,8 +97,13 @@ public class CampiController: ControllerBase
         [FromRoute] long id,
         [FromBody] CreateCampiDTO dto)
     {
-        var result = await updateCampiUseCase.Execute(new UpdateCampiDTO(id, dto.Name, dto.City));
-        if (!result.IsSuccess) return BadRequest(result.Message);
+        var input = new UpdateCampiDTO(id, dto.Name, dto.City);
+        var validation = await new UpdateCampiValidator().ValidateAsync(input);
+        if (!validation.IsValid) throw new ValidatorException(validation.ToString());
+        var actorId = User.FindFirst("userId")?.Value;
+        if (actorId is null) return Unauthorized();
+        var result = await updateCampiUseCase.Execute(input, new AuditActor(actorId, HttpContext.TraceIdentifier));
+        if (result.IsFailure) return StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status400BadRequest, result.ErrorDetails);
         return Ok();
     }
 

@@ -18,12 +18,14 @@ test('campus e curso exigem textos reais e respeitam limites do banco', () => {
   for (const data of [
     { name: ' ', city: 'Teste' },
     { name: 'Teste', city: ' ' },
+    { name: 'x'.repeat(101), city: 'Teste' },
     { name: 'Teste', city: 'x'.repeat(101) }
   ])
     assert.equal(campusSchema.safeParse(data).success, false);
   for (const data of [
     { name: ' ', level: 'Superior' },
     { name: 'x'.repeat(51), level: 'Superior' },
+    { name: 'Teste', level: 'x'.repeat(1001) },
     { name: 'Teste', level: ' ' }
   ])
     assert.equal(courseSchema.safeParse(data).success, false);

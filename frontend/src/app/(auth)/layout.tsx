@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
+import { env } from 'next-runtime-env';
+import { toast } from 'react-toastify';
+import { apiFetch } from '@/lib/apiSession';
 import Header from '@/components/Header';
 import Sidebar from '@/components/Sidebar';
 import { PageState } from '@/components/layout/PageState';
@@ -65,9 +68,15 @@ export default function AuthRoutesLayout({
     if (redirectToTcc && tccHref) router.replace(tccHref);
   }, [redirectToTcc, tccHref, router]);
 
-  const handleLogout = () => {
-    Cookies.remove('token');
-    window.location.href = '/';
+  const handleLogout = async () => {
+    try {
+      const response = await apiFetch(`${env('NEXT_PUBLIC_API_URL')}/Auth/logout`, { method: 'POST' });
+      if (!response.ok) throw new Error();
+      Cookies.remove('token', { path: '/' });
+      window.location.href = '/';
+    } catch {
+      toast.error('Não foi possível encerrar a sessão. Tente novamente.');
+    }
   };
   const waitingForTcc =
     isStudent && pathname === '/newTCC' && student.status === 'loading';

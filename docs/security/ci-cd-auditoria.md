@@ -98,13 +98,17 @@ Na OCI, mantenha o redirecionamento HTTP para HTTPS e configure a borda para emi
 
 No proxy ativo, confira se `server_tokens off` vale para as respostas públicas e mantenha o runtime atualizado. Registre a versão e os digests implantados, além de exemplos de respostas HTTPS do frontend e da API. O build e os testes locais não comprovam a configuração ativa do proxy nem o runtime que está na OCI.
 
-### Migração da sessão para cookies HttpOnly
+### Sessão do navegador
 
-O frontend chama a API com o JWT e usa parte das claims para orientar a navegação. A migração terá um proxy de aplicação em Route Handlers do Next.js. O servidor do frontend receberá a sessão do login local ou concluirá a troca de um código de uso único no retorno do Google. O cookie será `HttpOnly`, `Secure` em HTTPS e com prazo limitado, e o BFF encaminhará a credencial à API do lado do servidor.
+O login local e o retorno do Google emitem uma credencial opaca em cookie `HttpOnly`, `Secure` em produção e restrito à API. A API persiste o hash da credencial no PostgreSQL, exige atividade a cada 30 minutos e encerra a sessão após oito horas. O logout revoga a credencial no banco. Alterações de senha, papel, campus/curso ou status invalidam a sessão. Os dados lidos pelo JavaScript orientam a navegação e a API não os aceita como credencial. O fluxo próprio de convite da banca e os clientes explícitos de JWT mantêm seus contratos.
 
-As telas passarão a ler apenas os dados de apresentação de uma rota de sessão. Operações mutáveis no BFF terão validação de origem e proteção CSRF. A avaliação externa continuará usando o fluxo próprio de convite. A validação deve cobrir login local e Google, troca de senha, expiração, logout, uploads multipart, arquivos e permissões. A ativação depende da configuração de OAuth e da validação em ambiente de teste.
+Na homologação, configure frontend e API no mesmo site e a origem exata no CORS. O navegador envia um cabeçalho próprio junto com o cookie. A allowlist do CORS precisa autorizar somente a origem do Gradus Flow. Valide login local e Google, expiração, logout, uploads e downloads na mesma release. Para o rate limit, confira os endereços confiáveis do proxy na OCI e o comportamento por IP e por conta. O limite em memória é aplicado por instância.
 
-Para fechar GF-22, alinhar com o backend o contrato de emissão, renovação e revogação de sessão, incluindo logout e uma troca segura no retorno do Google. Só remover o token acessível por JavaScript depois que o login, os redirects, os uploads e os downloads funcionarem pelo BFF. Não tratar apenas a mudança de atributo do cookie como migração concluída.
+### Assinatura de documentos pelo Gov.br
+
+O Gradus Flow gera o PDF pelo modelo oficial e limita o preenchimento aos campos desse modelo. O download emite uma prova temporária, vinculada ao documento e ao usuário. Ao receber o PDF do Gov.br, a API verifica a versão original, a integridade da nova assinatura, o CPF cadastrado e a cadeia de confiança, inclusive a situação de revogação. Uma alteração na versão já armazenada exige baixar novamente a versão atual.
+
+Configure `GOVBR_ROOT_CERTIFICATE_BASE64` com o certificado público da AC Raiz Gov.br em DER codificado em Base64. Use a cadeia publicada pelo [Governo Digital](https://www.gov.br/governodigital/pt-br/identidade/assinatura-eletronica/saiba-como-importar-os-certificados-do-gov-br-no-adobe-acrobat-reader). Confirme no ambiente de homologação a saída de rede para a consulta de revogação e o acesso ao chaveiro de Data Protection para os comprovantes temporários. Teste o arquivo efetivamente devolvido pelo portal Gov.br com um signatário, com assinaturas sucessivas e com examinadores externos. O CPF cadastrado precisa corresponder ao do certificado.
 
 Para cada evidência registrar commit SHA, URL do workflow/run e artifact, data, ferramenta/versão e conclusão. Os artifacts expiram em 14 dias; exportar para o dossiê de auditoria antes disso, com acesso restrito. Relatórios podem conter caminhos, detalhes de falhas e dados sintéticos; mesmo com segredos redigidos, revisar o conteúdo antes de compartilhá-lo.
 

@@ -57,6 +57,8 @@ public static class IocDependencyExtensions
         services.AddScoped<FindUserByIdUseCase>();
         services.AddScoped<FindAllUserByFilterUseCase>();
         services.AddScoped<AutoRegisterUseCase>();
+        services.AddScoped<RegistrationProof>();
+        services.AddScoped<OfficialDocumentSigning>();
         services.AddScoped<UpdateUserUseCase>();
         services.AddScoped<FindAllUserUseCase>();
         services.AddScoped<MyProfileUseCase>();
@@ -71,6 +73,7 @@ public static class IocDependencyExtensions
         services.AddScoped<VerifyCodeInviteTccUseCase>();
         services.AddScoped<FindAllTccByFilterUseCase>();
         services.AddScoped<FindTccWorkflowUseCase>();
+        services.AddScoped<AdvanceTccDevelopmentUseCase>();
         services.AddScoped<RequestCancellationTccUseCase>();
         services.AddScoped<ApproveCancellationTccUseCase>();
         services.AddScoped<RequestAdvisorChangeUseCase>();

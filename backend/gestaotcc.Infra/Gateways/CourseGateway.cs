@@ -2,12 +2,22 @@ using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.CampiCourse;
 using gestaotcc.Domain.Entities.Course;
+using gestaotcc.Domain.Errors;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
 
 namespace gestaotcc.Infra.Gateways;
 public class CourseGateway(AppDbContext context) : ICourseGateway
 {
+    public async Task<ResultPattern<T>> AtomicCatalogWrite<T>(Func<Task<ResultPattern<T>>> write)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(20261013, 2)");
+        var result = await write();
+        if (result.IsSuccess) await transaction.CommitAsync();
+        return result;
+    }
+
     public async Task<CourseEntity> FindByName(string name)
     {
         var course = await context.Courses
@@ -49,6 +59,13 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
         return campi;
     }
 
+    public Task<CampiEntity?> FindCampiForUpdate(long id) =>
+        context.Campi.FirstOrDefaultAsync(campi => campi.Id == id);
+
+    public Task<bool> CampiNameExists(string name, long? exceptId = null) =>
+        context.Campi.AnyAsync(campi => campi.Id != exceptId.GetValueOrDefault()
+            && campi.Name.Trim().ToUpper() == name.ToUpper());
+
     public async Task<CampiEntity> InsertCampi(CampiEntity campi)
     {
         await context.Campi.AddAsync(campi);
@@ -86,11 +103,21 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
         return course;
     }
 
+    public Task<CourseEntity?> FindCourseForUpdate(long id) =>
+        context.Courses.FirstOrDefaultAsync(course => course.Id == id);
+
+    public Task<bool> CourseNameExists(string name, long campiId) =>
+        context.CampiCourses.AnyAsync(link => link.CampiId == campiId
+            && link.Course.Name.Trim().ToUpper() == name.ToUpper());
+
+    public Task<bool> CourseNameExistsForUpdate(string name, long courseId) =>
+        context.CampiCourses.AnyAsync(link => link.CourseId != courseId
+            && link.Course.Name.Trim().ToUpper() == name.ToUpper()
+            && context.CampiCourses.Any(current => current.CourseId == courseId && current.CampiId == link.CampiId));
+
     public async Task<CourseEntity> InsertCourse(CourseEntity course, long campiId)
     {
-        await context.Courses.AddAsync(course);
-        await context.SaveChangesAsync();
-        var campiCourse = new gestaotcc.Domain.Entities.CampiCourse.CampiCourseEntity(0, null!, null!, null!, campiId, course.Id);
+        var campiCourse = new CampiCourseEntity { CampiId = campiId, Course = course };
         await context.CampiCourses.AddAsync(campiCourse);
         await context.SaveChangesAsync();
         return course;

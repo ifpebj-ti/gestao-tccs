@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/apiSession';
 import { useState, useCallback } from 'react';
 import Cookies from 'js-cookie';
 import { env } from 'next-runtime-env';
@@ -27,7 +28,7 @@ export const useSemestres = () => {
   const fetchSemesters = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/Semester/all`, {
+      const res = await apiFetch(`${API_URL}/Semester/all`, {
         headers: getHeaders()
       });
       if (res.ok) {
@@ -45,7 +46,7 @@ export const useSemestres = () => {
 
   const createSemester = async (name: string, startDate: string, endDate: string, isActive: boolean) => {
     try {
-      const res = await fetch(`${API_URL}/Semester`, {
+      const res = await apiFetch(`${API_URL}/Semester`, {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ name, startDate, endDate, isActive })
@@ -65,7 +66,7 @@ export const useSemestres = () => {
 
   const updateSemester = async (id: number, name: string, startDate: string, endDate: string, isActive: boolean) => {
     try {
-      const res = await fetch(`${API_URL}/Semester/${id}`, {
+      const res = await apiFetch(`${API_URL}/Semester/${id}`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ name, startDate, endDate, isActive })
@@ -85,7 +86,7 @@ export const useSemestres = () => {
 
   const deleteSemester = async (id: number) => {
     try {
-      const res = await fetch(`${API_URL}/Semester/${id}`, {
+      const res = await apiFetch(`${API_URL}/Semester/${id}`, {
         method: 'DELETE',
         headers: getHeaders()
       });

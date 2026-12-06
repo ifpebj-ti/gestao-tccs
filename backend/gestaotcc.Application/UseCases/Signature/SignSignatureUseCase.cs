@@ -63,6 +63,10 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
         if (tcc is null || document is null)
             return ResultPattern<string>.FailureResult("Documento indisponível.", 404);
 
+        if (data.OriginalHash is not null && document.FileHash is not null &&
+            !string.Equals(data.OriginalHash, document.FileHash, StringComparison.OrdinalIgnoreCase))
+            return ResultPattern<string>.FailureResult("O documento mudou. Baixe a versão atual e assine novamente.", 409);
+
         var user = GetUserInTcc(tcc, document.Id, data.UserId);
         if (user is null)
             return ResultPattern<string>.FailureResult("Documento indisponível.", 404);

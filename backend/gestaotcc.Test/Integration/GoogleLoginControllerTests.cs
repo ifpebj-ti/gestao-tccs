@@ -94,13 +94,13 @@ public class GoogleLoginControllerTests
         using var services = Services(context, authentication);
         var useCase = CreateLoginUseCase(out var users, out var tokens);
 
-        var response = await Controller(context).GoogleLoginComplete(useCase, Configuration(frontend: frontend));
+        var sessions = Substitute.For<IBrowserSessionService>();
+        sessions.Issue(context, LocalToken, secure || requestScheme == "https").Returns("ui.presentation.");
+        var response = await Controller(context).GoogleLoginComplete(useCase, Configuration(frontend: frontend), sessions);
 
         Assert.Equal(frontend + "?googleLogin=success", Assert.IsType<RedirectResult>(response).Url);
-        var cookie = Assert.Single(context.Response.Headers.SetCookie).ToLowerInvariant();
-        Assert.StartsWith("token=" + LocalToken, cookie);
-        Assert.Contains("samesite=lax", cookie);
-        Assert.Equal(secure, cookie.Contains("; secure", StringComparison.Ordinal));
+        await sessions.Received(1).Issue(context, LocalToken, secure);
+        Assert.DoesNotContain(LocalToken, Assert.IsType<RedirectResult>(response).Url);
         await authentication.Received(1).SignOutAsync(context, Scheme, null);
         await users.Received(1).FindByEmail(Email);
         tokens.Received(1).CreateAccessToken(Arg.Is<UserEntity>(user => user.Email == Email));
@@ -122,7 +122,7 @@ public class GoogleLoginControllerTests
         using var services = Services(context, authentication);
         var useCase = CreateLoginUseCase(out var users, out var tokens);
 
-        var response = await Controller(context).GoogleLoginComplete(useCase, Configuration(domains: domains));
+        var response = await Controller(context).GoogleLoginComplete(useCase, Configuration(domains: domains), Substitute.For<IBrowserSessionService>());
 
         Assert.Equal(Frontend + "?googleError=failed", Assert.IsType<RedirectResult>(response).Url);
         Assert.False(context.Response.Headers.ContainsKey("Set-Cookie"));
@@ -141,7 +141,7 @@ public class GoogleLoginControllerTests
         using var services = Services(context, authentication);
 
         var response = await Controller(context).GoogleLoginComplete(
-            CreateLoginUseCase(out _, out _), Configuration(frontend: frontend));
+            CreateLoginUseCase(out _, out _), Configuration(frontend: frontend), Substitute.For<IBrowserSessionService>());
 
         Assert.Equal(500, Assert.IsType<ObjectResult>(response).StatusCode);
         Assert.False(context.Response.Headers.ContainsKey("Set-Cookie"));

@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -44,7 +46,7 @@ export function useMyProfile() {
       }
       setStatus('loading');
       try {
-        const response = await fetch(`${API_URL}/User/me`, {
+        const response = await apiFetch(`${API_URL}/User/me`, {
           cache: 'no-store',
           headers: { Authorization: `Bearer ${token}` },
           signal
@@ -83,7 +85,7 @@ export function useMyProfile() {
     }
     setIsSaving(true);
     try {
-      const response = await fetch(`${API_URL}/User/me`, {
+      const response = await apiFetch(`${API_URL}/User/me`, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,

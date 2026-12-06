@@ -44,6 +44,9 @@ public class EvaluateTccUseCase(
     {
         logger.LogInformation("Recebendo avaliação externa.");
 
+        if (data.Grade is < 0 or > 10)
+            return ResultPattern<long>.FailureResult("A nota deve estar entre 0 e 10.", 400);
+
         if (string.IsNullOrWhiteSpace(data.Token))
         {
             return ResultPattern<long>.FailureResult("Token inválido ou não fornecido.", 400);
@@ -60,7 +63,10 @@ public class EvaluateTccUseCase(
         if (member.UserId.HasValue)
             return ResultPattern<long>.FailureResult("Este examinador deve enviar a avaliação autenticado no sistema.", 403);
 
-        if (member.TokenExpiryDate.HasValue && member.TokenExpiryDate.Value < DateTime.UtcNow)
+        if (!member.TokenExpiryDate.HasValue)
+            return ResultPattern<long>.FailureResult("A avaliação ficará disponível após a conclusão da apresentação.", 409);
+
+        if (member.TokenExpiryDate.Value <= DateTime.UtcNow)
         {
             logger.LogWarning("Token expirado para o membro {MemberId}.", member.Id);
             return ResultPattern<long>.FailureResult("O link de avaliação expirou.", 400);

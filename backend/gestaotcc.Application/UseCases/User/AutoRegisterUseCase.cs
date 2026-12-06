@@ -5,6 +5,7 @@ using gestaotcc.Application.UseCases.AccessCode;
 using gestaotcc.Domain.Dtos.User;
 using gestaotcc.Domain.Entities.Document;
 using gestaotcc.Domain.Entities.DocumentType;
+using gestaotcc.Domain.Entities.TccInvite;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Enums;
 using gestaotcc.Domain.Errors;
@@ -23,7 +24,8 @@ public class AutoRegisterUseCase(
     IBcryptGateway bcryptGateway,
     IAppLoggerGateway<AutoRegisterUseCase> logger)
 {
-    public async Task<ResultPattern<UserEntity>> Execute(AutoRegisterDTO data, string combination)
+    public async Task<ResultPattern<UserEntity>> Execute(AutoRegisterDTO data, string combination,
+        Func<TccInviteEntity, bool> validateInvitation)
     {
         logger.LogInformation("Iniciando auto cadastro para o e-mail: {UserEmail}", data.Email);
         var normalizedEmail = data.Email.Trim().ToLowerInvariant();
@@ -36,7 +38,8 @@ public class AutoRegisterUseCase(
         
         var userInvite = await tccGateway.FindInviteTccByEmail(normalizedEmail);
         
-        if (userInvite is null || userInvite.IsValidCode || userInvite.ExpirationDate < DateTime.UtcNow)
+        if (userInvite is null || userInvite.IsValidCode || userInvite.ExpirationDate < DateTime.UtcNow ||
+            !validateInvitation(userInvite))
         {
             logger.LogWarning("Falha no auto cadastro: Código de convite não verificado ou expirado para {UserEmail}", data.Email);
             return ResultPattern<UserEntity>.FailureResult("Código de verificação não validado ou expirado.", 403);

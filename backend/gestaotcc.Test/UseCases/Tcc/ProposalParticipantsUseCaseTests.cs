@@ -21,6 +21,28 @@ public class ProposalParticipantsUseCaseTests
     private readonly ProposalParticipantsUseCase useCase;
 
     private static UserEntity Student(long id) => new() { Id = id, Name = $"Aluno {id}", Email = $"aluno{id}@example.com", Status = "ACTIVE", CampiCourseId = 7, Profile = [new() { Id = 1, Role = "STUDENT" }] };
+    private static UserEntity Advisor() => new() { Id = 3, Email = "advisor@example.com", Status = "ACTIVE", CampiCourseId = 7, Profile = [new() { Role = "ADVISOR" }] };
+
+    [Theory]
+    [InlineData("COORDINATOR", false)]
+    [InlineData("SUPERVISOR", false)]
+    [InlineData("ADVISOR", true)]
+    public async Task DecisionsRequireIndependentAdvisorBinding(string role, bool sameStudent)
+    {
+        var advisor = Advisor();
+        if (sameStudent) advisor.Id = owner.Id;
+        tcc.Status = "PENDING_APPROVAL";
+        tcc.UserTccs.Add(new() { UserId = advisor.Id, User = advisor, Profile = new() { Role = role } });
+        var approval = new ApproveTccProposalUseCase(tccs, Substitute.For<IDocumentTypeGateway>(),
+            Substitute.For<IEmailGateway>(), Substitute.For<IAppLoggerGateway<ApproveTccProposalUseCase>>());
+        var rejection = new RejectTccProposalUseCase(tccs, Substitute.For<IEmailGateway>(),
+            Substitute.For<IAppLoggerGateway<RejectTccProposalUseCase>>());
+
+        Assert.Equal(403, (await approval.Execute(tcc.Id, advisor.Id)).ErrorDetails?.Status);
+        Assert.Equal(403, (await rejection.Execute(tcc.Id, new("Revisão da proposta"), advisor.Id)).ErrorDetails?.Status);
+        Assert.Equal("PENDING_APPROVAL", tcc.Status);
+        await tccs.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
 
     public ProposalParticipantsUseCaseTests()
     {
@@ -130,7 +152,7 @@ public class ProposalParticipantsUseCaseTests
     public async Task SubmitStoresInvitationWithoutBindingOrPrematureAdvisorNotification()
     {
         users.FindProposalParticipantByEmail(guest.Email).Returns(guest);
-        var advisor = new UserEntity { Id = 3, Email = "advisor@example.com", Profile = [new() { Role = "ADVISOR" }] };
+        var advisor = Advisor();
         users.FindById(3).Returns(advisor);
         var email = Substitute.For<IEmailGateway>();
         var submit = new SubmitTccProposalUseCase(users, tccs, Substitute.For<IProfileGateway>(), email,
@@ -147,7 +169,7 @@ public class ProposalParticipantsUseCaseTests
     public async Task SubmitRejectsSelfOrMissingAccount(string address)
     {
         users.FindProposalParticipantByEmail(owner.Email).Returns(owner);
-        users.FindById(3).Returns(new UserEntity { Profile = [new() { Role = "ADVISOR" }] });
+        users.FindById(3).Returns(Advisor());
         var submit = new SubmitTccProposalUseCase(users, tccs, Substitute.For<IProfileGateway>(), Substitute.For<IEmailGateway>(), ActiveSemester(), Substitute.For<IAppLoggerGateway<SubmitTccProposalUseCase>>());
         Assert.Equal(400, (await submit.Execute(new("Projeto", "Resumo", 3, [address]), 1)).ErrorDetails?.Status);
         await tccs.DidNotReceiveWithAnyArgs().Save(default!);
@@ -199,6 +221,8 @@ public class ProposalParticipantsUseCaseTests
     public async Task ReformulationRequiresNewConsentFromPreviousGuest()
     {
         await useCase.Respond(20, 2, true); tcc.Status = "REJECTED";
+        var advisor = Advisor();
+        tcc.UserTccs.Add(new() { UserId = advisor.Id, User = advisor, Profile = advisor.Profile.Single() });
         var reformulate = new ReformulateTccProposalUseCase(users, tccs, Substitute.For<IEmailGateway>(), Substitute.For<IAppLoggerGateway<ReformulateTccProposalUseCase>>());
         Assert.True((await reformulate.Execute(10, new("Revisão", "Novo resumo", null), 1)).IsSuccess);
         Assert.Equal("PENDING", invitation.Status); Assert.Null(invitation.RespondedAt);
@@ -208,7 +232,7 @@ public class ProposalParticipantsUseCaseTests
     [Fact]
     public async Task DuplicateEmailsAreRejectedBeforeSaving()
     {
-        users.FindById(3).Returns(new UserEntity { Profile = [new() { Role = "ADVISOR" }] });
+        users.FindById(3).Returns(Advisor());
         var submit = new SubmitTccProposalUseCase(users, tccs, Substitute.For<IProfileGateway>(), Substitute.For<IEmailGateway>(), ActiveSemester(), Substitute.For<IAppLoggerGateway<SubmitTccProposalUseCase>>());
         Assert.Equal(400, (await submit.Execute(new("Projeto", "Resumo", 3, ["guest@example.com", " GUEST@example.com "]), 1)).ErrorDetails?.Status);
         await tccs.DidNotReceiveWithAnyArgs().Save(default!);
@@ -251,7 +275,7 @@ public class ProposalParticipantsUseCaseTests
     [Fact]
     public async Task UnknownEmailCreatesPendingInvitationWithoutAccountOrBinding()
     {
-        users.FindById(3).Returns(new UserEntity { Profile = [new() { Role = "ADVISOR" }] });
+        users.FindById(3).Returns(Advisor());
         var mail = Substitute.For<IEmailGateway>();
         var submit = new SubmitTccProposalUseCase(users, tccs, Substitute.For<IProfileGateway>(), mail, ActiveSemester(), Substitute.For<IAppLoggerGateway<SubmitTccProposalUseCase>>());
         Assert.True((await submit.Execute(new("Projeto", "Resumo", 3, [" NEW@example.com "]), 1)).IsSuccess);

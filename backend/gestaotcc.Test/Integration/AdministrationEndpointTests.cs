@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,6 +74,7 @@ public class AdministrationEndpointTests : IAsyncLifetime
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerExtension();
         app = builder.Build();
+        app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
         app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseMiddleware<GlobalExceptionHandler>();
         app.UseSwagger(); // Somente este host de teste expõe o contrato OpenAPI em Production.
@@ -103,6 +105,47 @@ public class AdministrationEndpointTests : IAsyncLifetime
     }
 
     [ProposalPostgresFact]
+    public async Task BrowserSessionRenewsWhileActiveAndLogoutRevokesTheCookie()
+    {
+        async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? cookie = null, bool browser = true)
+        {
+            using var request = new HttpRequestMessage(method, path);
+            if (browser) request.Headers.Add(BrowserSessionService.RequestHeader, "1");
+            if (cookie is not null) request.Headers.Add("Cookie", cookie);
+            if (path == "/api/Auth/login")
+                request.Content = JsonContent.Create(new { email = "dev-test@ifpe.edu.br", password = "Senha@123" });
+            return await client.SendAsync(request);
+        }
+
+        using var login = await Send(HttpMethod.Post, "/api/Auth/login");
+        var body = await Json(login);
+        Assert.False(body.TryGetProperty("accessToken", out _));
+        Assert.StartsWith("ui.", body.GetProperty("session").GetString());
+        var setCookie = Assert.Single(login.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+        var cookie = setCookie.Split(';')[0];
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/Home", cookie, browser: false)).StatusCode);
+        var shortly = DateTimeOffset.UtcNow.AddMinutes(3);
+        await using (var db = database.Context())
+        {
+            var stored = await db.BrowserSessions.SingleAsync();
+            Assert.DoesNotContain(stored.TokenHash, cookie);
+            stored.IdleUntil = shortly;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/Home", cookie)).StatusCode);
+        await using (var db = database.Context())
+            Assert.True((await db.BrowserSessions.SingleAsync()).IdleUntil > shortly.AddMinutes(20));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/api/Auth/logout", cookie, browser: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/Auth/session", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, "/api/Auth/logout", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/Home", cookie)).StatusCode);
+    }
+
+    [ProposalPostgresFact]
     public async Task CatalogReadsRequireTheCorrectRolesAndPublicCatalogRemainsAvailable()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/Campi/all")).StatusCode);
@@ -110,11 +153,116 @@ public class AdministrationEndpointTests : IAsyncLifetime
         Assert.Equal(22, (await Json(await client.GetAsync("/api/Campi/public/courses"))).GetArrayLength());
         await Authenticate(studentId);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/Campi/all")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/User/filter?profile=STUDENT")).StatusCode);
         Assert.NotEmpty((await Json(await client.GetAsync("/api/Campi/all/courses"))).EnumerateArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Campi", new { name = "Tentativa", city = "Teste" })).StatusCode);
         await Authenticate(adminId);
         Assert.Equal(11, (await Json(await client.GetAsync("/api/Campi/all"))).GetArrayLength());
         Assert.Equal(7, (await Json(await client.GetAsync("/api/Profile"))).GetArrayLength());
+    }
+
+    [ProposalPostgresFact]
+    public async Task AdvisorDirectoryIsScopedAndAdminCanUseAnotherCourse()
+    {
+        long ownScope;
+        long otherScope;
+        await using (var db = database.Context())
+        {
+            ownScope = (await db.Users.SingleAsync(user => user.Id == studentId)).CampiCourseId!.Value;
+            otherScope = (await db.CampiCourses.FirstAsync(scope => scope.Id != ownScope)).Id;
+        }
+
+        await Authenticate(studentId);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/User/available-advisors/{ownScope}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/User/available-advisors/{otherScope}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/User/available-advisors/0")).StatusCode);
+
+        await Authenticate(adminId);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/User/available-advisors/{otherScope}")).StatusCode);
+    }
+
+    [ProposalPostgresFact]
+    public async Task UnsupportedApiMethodOmitsAllowForAnonymousAndAuthenticatedCallers()
+    {
+        using var anonymous = await client.PutAsJsonAsync("/api/Campi/public/all", new { });
+        Assert.Equal(HttpStatusCode.NotFound, anonymous.StatusCode);
+        Assert.Empty(anonymous.Content.Headers.Allow);
+
+        await Authenticate(adminId);
+        using var authenticated = await client.PutAsJsonAsync("/api/Campi/public/all", new { });
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, authenticated.StatusCode);
+        Assert.Empty(authenticated.Content.Headers.Allow);
+    }
+
+    [ProposalPostgresFact]
+    public async Task CatalogWritesRejectInvalidInputDuplicatesAndMissingCampus()
+    {
+        await Authenticate(adminId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Campi", new { name = "  ", city = "Cidade" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Campi", new { name = new string('X', 101), city = "Cidade" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Campi", new { name = " Campus Sintético ", city = " Cidade " })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Campi", new { name = "campus sintético", city = "Outra cidade" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/Campi/999999", new { name = "Campus", city = "Cidade" })).StatusCode);
+
+        long campusId;
+        await using (var db = database.Context())
+        {
+            var campus = await db.Campi.SingleAsync(item => item.Name == "Campus Sintético");
+            Assert.Equal("Cidade", campus.City);
+            campusId = campus.Id;
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/Campi/{campusId}", new { name = "campus sintético", city = "Cidade" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/Campi/{campusId}", new { name = "Campus sem cidade" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso sem campus", level = "Superior", campiId = 999999 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso sintético", level = " ", campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Course", new { name = new string('X', 51), level = "Superior", campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso com nível longo", level = new string('X', 1001), campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso sintético", level = " Superior ", campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Course", new { name = " CURSO SINTÉTICO ", level = "Superior", campiId = campusId })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/Course/999999", new { name = "Curso", level = "Superior" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso alternativo", level = "Superior", campiId = campusId })).StatusCode);
+
+        long alternateId, otherCampusId;
+        await using (var db = database.Context())
+        {
+            alternateId = (await db.Courses.SingleAsync(item => item.Name == "Curso alternativo")).Id;
+            otherCampusId = (await db.Campi.FirstAsync(item => item.Id != campusId)).Id;
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/Course/{alternateId}", new { name = "Curso sem nível" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/Course/{alternateId}", new { name = " CURSO SINTÉTICO ", level = "Superior" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Course", new { name = "Curso Sintético", level = "Superior", campiId = otherCampusId })).StatusCode);
+
+        await using var verify = database.Context();
+        Assert.False(await verify.Courses.AnyAsync(item => item.Name == "Curso sem campus"));
+        var course = await verify.Courses.Include(item => item.CampiCourses).SingleAsync(item => item.Name == "Curso sintético");
+        Assert.Equal("Superior", course.Level);
+        Assert.Equal(campusId, Assert.Single(course.CampiCourses).CampiId);
+        Assert.Equal("Curso alternativo", (await verify.Courses.FindAsync(alternateId))!.Name);
+        var update = await verify.AuditEvents.SingleAsync(item => item.Action == "UPDATE_CAMPI");
+        Assert.Equal(adminId.ToString(), update.ActorId);
+        Assert.Equal(campusId.ToString(), update.TargetId);
+        Assert.False(string.IsNullOrWhiteSpace(update.CorrelationId));
+        using var previous = JsonDocument.Parse(update.PreviousStateJson!);
+        using var current = JsonDocument.Parse(update.NewStateJson!);
+        Assert.Equal("Campus Sintético", previous.RootElement.GetProperty("name").GetString());
+        Assert.Equal("campus sintético", current.RootElement.GetProperty("name").GetString());
+        Assert.Equal(3, await verify.AuditEvents.CountAsync(item => item.Action == "CREATE_COURSE"));
+    }
+
+    [ProposalPostgresFact]
+    public async Task ConcurrentCatalogCreatesAcceptOnlyOneNameInTheSameCampus()
+    {
+        await Authenticate(adminId);
+        await using var db = database.Context();
+        var campusId = (await db.Campi.FirstAsync()).Id;
+        using var firstRequest = JsonContent.Create(new { name = "Curso simultâneo", level = "Superior", campiId = campusId });
+        using var secondRequest = JsonContent.Create(new { name = " CURSO SIMULTÂNEO ", level = "Superior", campiId = campusId });
+        var responses = await Task.WhenAll(client.PostAsync("/api/Course", firstRequest), client.PostAsync("/api/Course", secondRequest));
+        using var first = responses[0];
+        using var second = responses[1];
+        Assert.Contains(HttpStatusCode.OK, responses.Select(response => response.StatusCode));
+        Assert.Contains(HttpStatusCode.Conflict, responses.Select(response => response.StatusCode));
+        Assert.Equal(1, await db.AuditEvents.CountAsync(item => item.Action == "CREATE_COURSE"));
     }
 
     [ProposalPostgresFact]
@@ -470,18 +618,30 @@ public class AdministrationEndpointTests : IAsyncLifetime
         const string email = "novocadastro@discente.ifpe.edu.br";
         var registration = new { name = "Novo estudante", email, registration = "2026002", cpf = "123.456.789-09",
             phone = "81999991234", userClass = "2026", shift = 1, courseId = 22, campiId = 11, password = "Synthetic!234" };
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/User/autoregister", registration with { name = "" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/User/autoregister", registration)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/User/autoregister", registration with { name = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/User/autoregister", registration)).StatusCode);
         await using (var db = database.Context())
         {
             Assert.False(await db.Users.AnyAsync(u => u.Email == email));
-            db.TccInvites.Add(new() { Email = email, Code = "ABC234", IsValidCode = false, ExpirationDate = DateTime.UtcNow.AddMinutes(5), CampiId = 11, CourseId = 22 });
+            db.TccInvites.Add(new() { Email = email, Code = "ABC234", IsValidCode = true, ExpirationDate = DateTime.UtcNow.AddMinutes(5), CampiId = 11, CourseId = 22 });
             await db.SaveChangesAsync();
         }
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/User/autoregister", registration)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/User/autoregister", registration)).StatusCode);
+        using var verified = await client.PostAsJsonAsync("/api/Tcc/code/verify", new { userEmail = email, code = "ABC234" });
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
+        var proof = Assert.Single(verified.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", proof, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", proof, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/User/autoregister", registration)).StatusCode);
+        async Task<HttpResponseMessage> RegisterWithProof(string cookie)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/User/autoregister") { Content = JsonContent.Create(registration) };
+            request.Headers.Add("Cookie", cookie);
+            return await client.SendAsync(request);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RegisterWithProof($"{RegistrationProof.CookieName}=invalid")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RegisterWithProof(proof.Split(';')[0])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await RegisterWithProof(proof.Split(';')[0])).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Auth/login", new { email = "invalid", password = "" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email, password = "Wrong!234" })).StatusCode);
         var login = await Json(await client.PostAsJsonAsync("/api/Auth/login", new { email, password = registration.password }));
         Assert.False(string.IsNullOrWhiteSpace(login.GetProperty("accessToken").GetString()));
         Assert.False(login.GetProperty("isTempDevTestPassword").GetBoolean());
@@ -492,8 +652,34 @@ public class AdministrationEndpointTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/Auth/login", new { email, password = "legacy-plaintext" })).StatusCode);
+    }
+
+    [ProposalPostgresFact]
+    public async Task BankingLoginRejectsMissingAndUnknownTokens()
+    {
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Auth/banking-login", new { token = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/Auth/banking-login", new { token = "invalid-token" })).StatusCode);
+    }
+
+    [ProposalPostgresFact]
+    public async Task PublicAuthenticationAlsoLimitsTheSameAccountAcrossTrustedClientAddresses()
+    {
+        async Task<HttpStatusCode> Login(string email, string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/Auth/login")
+            {
+                Content = JsonContent.Create(new { email, password = "Synthetic!234" })
+            };
+            request.Headers.Add("X-Forwarded-For", address);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        for (var index = 0; index < 10; index++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, await Login(index % 2 == 0 ? "FIRST@ifpe.edu.br" : "first@ifpe.edu.br",
+                index % 2 == 0 ? "192.0.2.10" : "192.0.2.11"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("first@ifpe.edu.br", "192.0.2.10"));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, await Login("another@ifpe.edu.br", "192.0.2.10"));
     }
 
     [ProposalPostgresFact]

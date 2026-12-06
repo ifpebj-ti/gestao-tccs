@@ -38,6 +38,20 @@ public class SecurityHeadersMiddleware
         // HSTS - Informa aos navegadores para acessar este servidor apenas via HTTPS
         context.Response.Headers.Append("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.OnStarting(() =>
+            {
+                if (context.Response.StatusCode == StatusCodes.Status405MethodNotAllowed)
+                {
+                    context.Response.Headers.Remove("Allow");
+                    if (!context.User.Identities.Any(identity => identity.IsAuthenticated))
+                        context.Response.StatusCode = StatusCodes.Status404NotFound;
+                }
+                return Task.CompletedTask;
+            });
+        }
+
         await _next(context);
     }
 }

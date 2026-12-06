@@ -73,6 +73,18 @@ namespace gestaotcc.Infra.Database.PostgresSql.Migrations
                     b.ToTable("audit_events");
                 });
 
+            modelBuilder.Entity("gestaotcc.Domain.Entities.BrowserSessionEntity", b =>
+                {
+                    b.Property<string>("TokenHash").HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<long>("UserId").HasColumnType("bigint");
+                    b.Property<string>("AccountStamp").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                    b.Property<DateTimeOffset>("IdleUntil").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("ExpiresAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("TokenHash");
+                    b.HasIndex("ExpiresAt");
+                    b.ToTable("BrowserSessions");
+                });
+
             modelBuilder.Entity("DocumentTypeEntityProfileEntity", b =>
                 {
                     b.Property<long>("DocumentTypesId")

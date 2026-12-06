@@ -20,9 +20,12 @@ public sealed class PostgresAuditLogger(AppDbContext dbContext) : IAuditLogger
             Result = auditEvent.Result,
             CorrelationId = auditEvent.CorrelationId,
             OccurredAt = DateTimeOffset.UtcNow,
-            PreviousStateJson = auditEvent.PreviousState is null ? null : JsonSerializer.Serialize(auditEvent.PreviousState, JsonOptions),
-            NewStateJson = auditEvent.NewState is null ? null : JsonSerializer.Serialize(auditEvent.NewState, JsonOptions)
+            PreviousStateJson = SerializeState((object?)auditEvent.PreviousState ?? auditEvent.PreviousCatalogState),
+            NewStateJson = SerializeState((object?)auditEvent.NewState ?? auditEvent.NewCatalogState)
         });
         await dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    private static string? SerializeState(object? state) =>
+        state is null ? null : JsonSerializer.Serialize(state, JsonOptions);
 }

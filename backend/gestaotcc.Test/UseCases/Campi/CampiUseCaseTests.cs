@@ -1,4 +1,6 @@
 using gestaotcc.Application.Gateways;
+using gestaotcc.Application.UseCases;
+using gestaotcc.Domain.Errors;
 using gestaotcc.Application.UseCases.Campi;
 using gestaotcc.Domain.Dtos.Campi;
 using gestaotcc.Domain.Entities.Campi;
@@ -10,11 +12,19 @@ namespace gestaotcc.Test.UseCases.Campi;
 
 public class CampiUseCaseTests
 {
+    private static readonly AuditActor Actor = new("1", "test-request");
+    private readonly IAuditLogger _auditLogger = Substitute.For<IAuditLogger>();
     private readonly ICourseGateway _courseGateway = Substitute.For<ICourseGateway>();
     private readonly IAppLoggerGateway<CreateCampiUseCase> _loggerCreate = Substitute.For<IAppLoggerGateway<CreateCampiUseCase>>();
     private readonly IAppLoggerGateway<DeleteCampiUseCase> _loggerDelete = Substitute.For<IAppLoggerGateway<DeleteCampiUseCase>>();
     private readonly IAppLoggerGateway<FindAllCampiUseCase> _loggerFindAll = Substitute.For<IAppLoggerGateway<FindAllCampiUseCase>>();
     private readonly IAppLoggerGateway<UpdateCampiUseCase> _loggerUpdate = Substitute.For<IAppLoggerGateway<UpdateCampiUseCase>>();
+
+    public CampiUseCaseTests()
+    {
+        _courseGateway.AtomicCatalogWrite(Arg.Any<Func<Task<ResultPattern<CampiEntity>>>>())
+            .Returns(call => call.Arg<Func<Task<ResultPattern<CampiEntity>>>>()());
+    }
 
     // ───────────── CreateCampiUseCase ─────────────
 
@@ -26,8 +36,8 @@ public class CampiUseCaseTests
 
         _courseGateway.InsertCampi(Arg.Any<CampiEntity>()).Returns(Task.FromResult(created));
 
-        var useCase = new CreateCampiUseCase(_courseGateway, _loggerCreate);
-        var result = await useCase.Execute(dto);
+        var useCase = new CreateCampiUseCase(_courseGateway, _loggerCreate, _auditLogger);
+        var result = await useCase.Execute(dto, Actor);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Campus Recife", result.Data?.Name);
@@ -135,10 +145,9 @@ public class CampiUseCaseTests
     public async Task UpdateCampi_ShouldReturnFailure_WhenCampiNotFound()
     {
         var dto = new UpdateCampiDTO(99, "Novo Nome", "Nova Cidade");
-        _courseGateway.FindCampiById(99).Returns(Task.FromResult<CampiEntity>(null!));
 
-        var useCase = new UpdateCampiUseCase(_courseGateway, _loggerUpdate);
-        var result = await useCase.Execute(dto);
+        var useCase = new UpdateCampiUseCase(_courseGateway, _loggerUpdate, _auditLogger);
+        var result = await useCase.Execute(dto, Actor);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(404, result.ErrorDetails?.Status);
@@ -151,11 +160,11 @@ public class CampiUseCaseTests
         var dto = new UpdateCampiDTO(1, "Campus Atualizado", "Cidade Nova");
         var updated = new CampiEntity(1, dto.Name, dto.City, new List<CampiCourseEntity>());
 
-        _courseGateway.FindCampiById(1).Returns(Task.FromResult(campi));
+        _courseGateway.FindCampiForUpdate(1).Returns(campi);
         _courseGateway.UpdateCampi(Arg.Any<CampiEntity>()).Returns(Task.FromResult(updated));
 
-        var useCase = new UpdateCampiUseCase(_courseGateway, _loggerUpdate);
-        var result = await useCase.Execute(dto);
+        var useCase = new UpdateCampiUseCase(_courseGateway, _loggerUpdate, _auditLogger);
+        var result = await useCase.Execute(dto, Actor);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Campus Atualizado", result.Data?.Name);

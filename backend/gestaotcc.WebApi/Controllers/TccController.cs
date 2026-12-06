@@ -87,7 +87,8 @@ public class TccController : ControllerBase
     [RequestSizeLimit(16 * 1024)]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("public-auth")]
     public async Task<ActionResult<MessageSuccessResponseModel>> VerifyCode([FromBody] VerifyCodeInviteTccDTO data,
-        [FromServices] VerifyCodeInviteTccUseCase verifyCodeInviteTccUseCase)
+        [FromServices] VerifyCodeInviteTccUseCase verifyCodeInviteTccUseCase,
+        [FromServices] gestaotcc.WebApi.Config.RegistrationProof registrationProof)
     {
         var validator = new VerifyCodeInviteValidator();
         var validationResult = await validator.ValidateAsync(data);
@@ -110,6 +111,7 @@ public class TccController : ControllerBase
                 : NotFound(result.ErrorDetails);
         }
 
+        registrationProof.Issue(HttpContext, result.Data);
         return Ok(new MessageSuccessResponseModel("Código verificado com sucesso"));
     }
 
@@ -173,6 +175,15 @@ public class TccController : ControllerBase
         var result = await findWorkflowUseCase.Execute(tccId, userId);
         if (result.IsFailure) return NotFound(result.ErrorDetails);
         return Ok(result.Data);
+    }
+
+    [Authorize(Roles = "ADVISOR")]
+    [HttpPost("{tccId:long}/workflow/advance-development")]
+    public async Task<ActionResult> AdvanceDevelopment(long tccId, [FromServices] AdvanceTccDevelopmentUseCase advance)
+    {
+        if (!TryGetRequester(out var userId)) return Unauthorized();
+        var result = await advance.Execute(tccId, userId);
+        return result.IsSuccess ? NoContent() : StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status400BadRequest, result.ErrorDetails);
     }
 
     /// <summary>
@@ -634,7 +645,7 @@ public class TccController : ControllerBase
                 ? Unauthorized(result.ErrorDetails)
                 : result.ErrorDetails?.Status is 403
                 ? Forbid()
-                : StatusCode(StatusCodes.Status500InternalServerError, result.ErrorDetails);
+                : StatusCode(result.ErrorDetails?.Status ?? StatusCodes.Status500InternalServerError, result.ErrorDetails);
         }
         return Ok(new { message = "Avaliação salva com sucesso!", tccId = result.Data });
     }
@@ -827,7 +838,7 @@ public class TccController : ControllerBase
     /// <summary>
     /// Aprovar proposta de TCC pelo orientador
     /// </summary>
-    [Authorize(Roles = "ADVISOR, COORDINATOR, SUPERVISOR, ADMIN")]
+    [Authorize(Roles = "ADVISOR")]
     [HttpPatch("{id}/approve-proposal")]
     public async Task<ActionResult<MessageSuccessResponseModel>> ApproveProposal(
         [FromRoute] long id,
@@ -857,7 +868,7 @@ public class TccController : ControllerBase
     /// <summary>
     /// Recusar proposta de TCC pelo orientador (com justificativa)
     /// </summary>
-    [Authorize(Roles = "ADVISOR, COORDINATOR, SUPERVISOR, ADMIN")]
+    [Authorize(Roles = "ADVISOR")]
     [HttpPatch("{id}/reject-proposal")]
     public async Task<ActionResult<MessageSuccessResponseModel>> RejectProposal(
         [FromRoute] long id,

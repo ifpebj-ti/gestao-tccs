@@ -68,6 +68,7 @@ export function useVerifyTccCode() {
     try {
       const response = await fetch(`${API_URL}/Tcc/code/verify`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json'
         },

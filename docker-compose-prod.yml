@@ -11,6 +11,7 @@ services:
       - PublicApiUrl=${NEXT_PUBLIC_API_URL:-}
       - ConnectionStrings__DefaultConnection=${DEFAULTCONNECTION}
       - JWT_SETTINGS__TOKEN_KEY=${TOKEN_KEY}
+      - GovBrSigning__RootCertificateBase64=${GOVBR_ROOT_CERTIFICATE_BASE64:-}
       - JWT_SETTINGS__ACCESSTOKEN_EXPIRATION_TIME=${ACCESSTOKEN_EXPIRATION_TIME}
       - MailSettings__Host=${MAILSETTINGS_HOST}
       - MailSettings__Port=${MAILSETTINGS_PORT}

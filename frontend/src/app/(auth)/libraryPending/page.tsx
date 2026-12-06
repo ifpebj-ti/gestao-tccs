@@ -1,5 +1,7 @@
 'use client';
 
+import { apiFetch } from '@/lib/apiSession';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Cookies from 'js-cookie';
@@ -94,7 +96,7 @@ export default function LibraryPendingPage() {
 
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/Tcc/library-pending`, {
+      const res = await apiFetch(`${API_URL}/Tcc/library-pending`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -141,7 +143,7 @@ export default function LibraryPendingPage() {
     if (!token) return;
 
     try {
-      const res = await fetch(`${API_URL}/Tcc/${tccId}/final-file/download`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${tccId}/final-file/download`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
@@ -175,7 +177,7 @@ export default function LibraryPendingPage() {
 
     try {
       setSubmitting(true);
-      const res = await fetch(`${API_URL}/Tcc/${selectedTcc.tccId}/confirm-library`, {
+      const res = await apiFetch(`${API_URL}/Tcc/${selectedTcc.tccId}/confirm-library`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
