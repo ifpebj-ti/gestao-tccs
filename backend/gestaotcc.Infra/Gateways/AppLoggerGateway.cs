@@ -15,7 +15,10 @@ public class AppLoggerGateway<T>(ILogger<T> logger) : IAppLoggerGateway<T>
         => logger.LogError(message, args);
 
     public void LogError(Exception exception, string message, params object[] args)
-        => logger.LogError(exception, message, args);
+    {
+        var safeArgs = args.Append(exception.GetType().Name).ToArray();
+        logger.LogError(message + " (ExceptionType: {ExceptionType})", safeArgs);
+    }
 
     public void LogDebug(string message, params object[] args)
         => logger.LogDebug(message, args);
