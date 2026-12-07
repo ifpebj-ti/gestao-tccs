@@ -88,3 +88,5 @@ Antes de integrar a automação na `main`, instale o GitHub App neste repositór
 Depois que o CI passa, o workflow [Merge release PR](.github/workflows/release-merge.yml) verifica se o PR veio do bot do App e se o commit aprovado pelos testes altera apenas o manifesto de versão e o changelog. O GitHub faz o merge quando as regras da `main` são atendidas, incluindo as aprovações exigidas pela branch.
 
 O merge da PR de release dispara o [workflow de produção](.github/workflows/production.yml), que valida o commit, publica e verifica as imagens AMD64/ARM64 e publica a release com a mesma versão. O deploy na OCI é manual pelo mesmo workflow, com a opção `deploy` habilitada e o ambiente `production` configurado.
+
+Quando uma versão já estiver no manifesto e a publicação tiver falhado, integre as correções e atualize a entrada dessa versão no changelog. Execute o workflow de produção na `main` com `recover_version` igual à versão pendente e `deploy` desmarcado. O workflow valida o commit selecionado, reconstrói e verifica ambas as imagens e publica a versão com as notas do changelog. Versões publicadas ou com tags já existentes ficam protegidas contra reutilização.
