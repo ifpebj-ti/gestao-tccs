@@ -50,7 +50,7 @@ public class CatalogPostgresTests : IAsyncLifetime
     {
         await using var db = Context();
         var bcrypt = new BcryptGateway();
-        DbInitializer.Initialize(db, bcrypt);
+        DbInitializer.Initialize(db, bcrypt, seedDevelopmentUsers: true);
         var original = await db.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync();
         var documents = await db.DocumentTypes.CountAsync();
         Assert.Equal(7, await db.Profiles.CountAsync());
@@ -62,7 +62,7 @@ public class CatalogPostgresTests : IAsyncLifetime
         Assert.Contains(admin.Profile, p => p.Role == "ADMIN");
         admin.Name = "Nome alterado pelo usuário";
         await db.SaveChangesAsync();
-        DbInitializer.Initialize(db, bcrypt);
+        DbInitializer.Initialize(db, bcrypt, seedDevelopmentUsers: true);
         db.ChangeTracker.Clear();
         Assert.Equal(2, await db.Users.CountAsync());
         Assert.Equal(documents, await db.DocumentTypes.CountAsync());
@@ -126,7 +126,7 @@ public class CatalogPostgresTests : IAsyncLifetime
         Assert.Empty(await db.Database.GetAppliedMigrationsAsync());
         await db.Database.MigrateAsync();
         Assert.Equal(migrations, (await db.Database.GetAppliedMigrationsAsync()).ToArray());
-        DbInitializer.Initialize(db, new BcryptGateway());
+        DbInitializer.Initialize(db, new BcryptGateway(), seedDevelopmentUsers: true);
         Assert.Equal(22, await db.Courses.CountAsync());
         Assert.Equal(7, await db.Profiles.CountAsync());
         Assert.Equal(2, await db.Users.CountAsync());
@@ -137,7 +137,7 @@ public class CatalogPostgresTests : IAsyncLifetime
     public async Task SignaturesEnforceUniqueConstraintOnDocumentAndUser()
     {
         await using var db = Context();
-        DbInitializer.Initialize(db, new BcryptGateway());
+        DbInitializer.Initialize(db, new BcryptGateway(), seedDevelopmentUsers: true);
         var user = await db.Users.FirstAsync();
         var docType = await db.DocumentTypes.FirstAsync();
         var semester = new SemesterEntity
@@ -175,7 +175,7 @@ public class CatalogPostgresTests : IAsyncLifetime
     public async Task DependentChecksDetectLinkedCoursesUsersAndTccs()
     {
         await using var db = Context();
-        DbInitializer.Initialize(db, new BcryptGateway());
+        DbInitializer.Initialize(db, new BcryptGateway(), seedDevelopmentUsers: true);
         var courseGateway = new CourseGateway(db);
         var semesterGateway = new SemesterGateway(db);
 

@@ -12,7 +12,7 @@ namespace gestaotcc.Infra.Database.PostgresSql;
 
 public static class DbInitializer
 {
-    public static void Initialize(AppDbContext context, IBcryptGateway bcryptGateway)
+    public static void Initialize(AppDbContext context, IBcryptGateway bcryptGateway, bool seedDevelopmentUsers = false)
     {
         // Seed Profiles
         if (!context.Profiles.Any())
@@ -132,8 +132,8 @@ public static class DbInitializer
         }
 
 
-        // Seed User
-        if (!context.Users.Any())
+        // Demo users use fixed development credentials and require an explicit non-production opt-in.
+        if (seedDevelopmentUsers && !context.Users.Any())
         {
             var adminProfile = context.Profiles.FirstOrDefault(x => x.Role == RoleType.ADMIN.ToString());
             var studentProfile = context.Profiles.FirstOrDefault(x => x.Role == RoleType.STUDENT.ToString());
