@@ -76,7 +76,9 @@ internal partial class Program
         using var scope = app.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         dbContext.Database.Migrate();
-        DbInitializer.Initialize(dbContext, new BcryptGateway());
+        var seedDevelopmentUsers = app.Environment.IsDevelopment() &&
+            builder.Configuration.GetValue<bool>("DevelopmentSeed:Enabled");
+        DbInitializer.Initialize(dbContext, new BcryptGateway(), seedDevelopmentUsers);
 
         app.UseHangfireExtension(app.Services);
 
