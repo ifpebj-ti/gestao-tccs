@@ -48,6 +48,7 @@ internal partial class Program
         builder.Services.AddSwaggerExtension();
         builder.Services.AddIocDependencies();
         builder.Services.AddAuthenticationExtension(builder.Configuration);
+        builder.Services.AddApiAuthorization();
         builder.Services.AddOwnPasswordRateLimit();
         builder.Services.AddDataProtection();
         builder.Services.AddScoped<PasswordResetSession>();
