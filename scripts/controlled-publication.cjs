@@ -128,6 +128,22 @@ function releaseTag(tag) {
   return tag;
 }
 
+function recoveryNotes(requested, published, manifest, changelog) {
+  assert.equal(releaseTag(requested), manifest, 'Recovery version must match the manifest');
+  const versionParts = requested.split('.').map(BigInt);
+  const publishedParts = releaseTag(published).split('.').map(BigInt);
+  const firstDifference = versionParts.findIndex((part, index) => part !== publishedParts[index]);
+  assert.ok(firstDifference >= 0 && versionParts[firstDifference] > publishedParts[firstDifference],
+    'Recovery version must be newer than the latest published release');
+
+  const entries = changelog.split(/^## (?=\[)/m).slice(1);
+  assert.ok(entries[0]?.startsWith(`[${requested}](`), 'The changelog must start with the recovery version');
+  const [, ...lines] = entries[0].split(/\r?\n/);
+  const notes = lines.join('\n').trim();
+  assert.ok(notes, 'Recovery release notes are required');
+  return notes;
+}
+
 function releaseRegistries(env, factory = image => new Registry(image, { env })) {
   const owner = (env.GITHUB_REPOSITORY_OWNER || '').toLowerCase();
   assert.match(owner, /^[a-z0-9][a-z0-9-]*$/);
@@ -229,6 +245,11 @@ async function main(args, env = process.env) {
   const [command, image, reference, arch] = args;
   if (command === 'candidate-tag') { console.log(candidateTag(env)); return; }
   if (command === 'release-preflight') { await releasePreflight(image, env); return; }
+  if (command === 'recovery-notes') {
+    const manifest = JSON.parse(fs.readFileSync('.release-please-manifest.json', 'utf8'))['.'];
+    console.log(recoveryNotes(image, reference, manifest, fs.readFileSync('CHANGELOG.md', 'utf8')));
+    return;
+  }
   if (command === 'verify-release-source') { await verifyReleaseSource(image, env); return; }
   if (command === 'assemble-release') { await assembleRelease(image, env); return; }
   if (command === 'promote-release') { await promoteRelease(image, env); return; }
@@ -289,6 +310,6 @@ async function main(args, env = process.env) {
   }
 }
 
-module.exports = { candidateTag, validateCandidate, publicationPlan, Registry, releaseTag,
+module.exports = { candidateTag, validateCandidate, publicationPlan, Registry, releaseTag, recoveryNotes,
   releasePreflight, verifyReleaseSource, assembleRelease, promoteRelease, badgePayload, main };
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
