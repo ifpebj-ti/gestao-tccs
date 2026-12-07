@@ -2,6 +2,47 @@
 
 O Release Please atualiza este arquivo nas PRs de release. As entradas históricas preservam as notas e as datas em UTC do GitHub. O [registro manual anterior](docs/releases/changelog-legado.md) também está disponível.
 
+## [2.17.0](https://github.com/ifpebj-ti/gestao-tccs/compare/2.16.0...2.17.0) (2026-12-01)
+
+### Correções incorporadas na recuperação da publicação
+
+* Reforça a autenticação e a sessão, valida convites de cadastro e restringe consultas ao escopo do usuário.
+* Vincula a assinatura Gov.br ao PDF oficial e reforça a integridade dos documentos e das assinaturas.
+* Valida a abertura da avaliação da defesa, a evolução das propostas e as alterações de campus, curso e semestre.
+* Atualiza as dependências do frontend, do backend e da automação, incluindo `cross-spawn` e `minimatch`.
+* Atualiza os pacotes OpenSSL nas imagens de publicação e mantém o deploy na OCI como operação separada.
+
+### Features
+
+* automatiza as releases e o changelog ([7434393](https://github.com/ifpebj-ti/gestao-tccs/commit/74343935a92dd26dac9c119c1a389d8113af0d01))
+* destaca o login com google ([ab9c135](https://github.com/ifpebj-ti/gestao-tccs/commit/ab9c1358aa7e462105420cf94dfba8b3890dc24d))
+
+
+### Bug Fixes
+
+* adapta o garage para o sdk s3 v4 ([7d5a77a](https://github.com/ifpebj-ti/gestao-tccs/commit/7d5a77a4ceba908df7dee5b831d05e088fd2e491))
+* ajusta a leitura do script pelo semgrep ([0a2822a](https://github.com/ifpebj-ti/gestao-tccs/commit/0a2822a2426048f49659462cef9fee40e364e280))
+* atualiza o cross-spawn pra corrigir o alerta do npm ([5594be2](https://github.com/ifpebj-ti/gestao-tccs/commit/5594be26736be83fc00ccbc3a88dbaa094553994))
+* atualiza o next e protege a configuracao dos containers ([22462de](https://github.com/ifpebj-ti/gestao-tccs/commit/22462dea7611537a99fefad9a2d28f45c83fb2d3))
+* coloca hsts no frontend e reforca a checagem da csp ([b01020b](https://github.com/ifpebj-ti/gestao-tccs/commit/b01020ba5387b2708e79e5dca83757ed8e9b46f5))
+* corrige os apontamentos do codeql ([d7a2ad0](https://github.com/ifpebj-ti/gestao-tccs/commit/d7a2ad01b95f310b843dc429c3c2e8411c290b48))
+* corrige os apontamentos do codeql ([de0affb](https://github.com/ifpebj-ti/gestao-tccs/commit/de0affbb9e9810ed9b1d4432d0de55c19dd48139))
+* deixa as portas do frontend e da api so na rede interna ([a015e73](https://github.com/ifpebj-ti/gestao-tccs/commit/a015e73132bda23080f462046b71d871f77e7299))
+* fixa a action do app do github pelo sha ([097ec13](https://github.com/ifpebj-ti/gestao-tccs/commit/097ec13003ff7cd2402ef2193af953190e366a44))
+* limita paginacao da listagem de usuarios ([d78b3b0](https://github.com/ifpebj-ti/gestao-tccs/commit/d78b3b0c1ee0b6bb29098c1711796e365bb38e58))
+* limita paginacao da listagem de usuarios ([9b16cb9](https://github.com/ifpebj-ti/gestao-tccs/commit/9b16cb99cf228f5e4b65795b6caf37f5875f0ddc))
+* persiste auditoria das operacoes administrativas ([806bfd0](https://github.com/ifpebj-ti/gestao-tccs/commit/806bfd05ace0817e36753a85ecab6889cde85850))
+* persiste auditoria das operacoes administrativas ([274152e](https://github.com/ifpebj-ti/gestao-tccs/commit/274152e7bd3ef86e354100a82afced53382138e2))
+* protege assinaturas e acesso aos dados do tcc ([ffec5a0](https://github.com/ifpebj-ti/gestao-tccs/commit/ffec5a0d655b760b1b8d9e9625808f48e60efb6f))
+* publica as correções da auditoria e do next.js ([38de8f5](https://github.com/ifpebj-ti/gestao-tccs/commit/38de8f549be7c02f7ce12959f68b2a6aa19ca13b))
+* reforça a segurança do frontend e da infraestrutura ([5513bb5](https://github.com/ifpebj-ti/gestao-tccs/commit/5513bb51586d14b978a0aeb5f72abe0d8b66a10b))
+* resolve pendencias tecnicas da auditoria ([fc1f5b2](https://github.com/ifpebj-ti/gestao-tccs/commit/fc1f5b21d63443698a1515d0a6ca603894181745))
+* restringe alteracao de perfil e status de usuario ([407a33e](https://github.com/ifpebj-ti/gestao-tccs/commit/407a33ec43b693b7a00168fb710b3e84bb30f4ab))
+* restringe alteracao de perfil e status de usuario ([c4b02b6](https://github.com/ifpebj-ti/gestao-tccs/commit/c4b02b60ac0c3fe0ea6f674a3181454ba34da6cf))
+* usa o app do github pra automatizar as releases ([4f08875](https://github.com/ifpebj-ti/gestao-tccs/commit/4f0887583afe05fbca69a9f582ef777aaa14e7ec))
+* vincula consulta de assinaturas pendentes ao usuario autenticado ([3d53d82](https://github.com/ifpebj-ti/gestao-tccs/commit/3d53d82ebec7c85ba324c4888506029fc14a4249))
+* vincula consulta de assinaturas pendentes ao usuario autenticado ([2e3677d](https://github.com/ifpebj-ti/gestao-tccs/commit/2e3677d0463b0cb5090f7b4677ce86cc6639a078))
+
 ## [2.16.0](https://github.com/ifpebj-ti/gestao-tccs/releases/tag/2.16.0) - 2026-11-23
 
 Release automatically generated from the request #865

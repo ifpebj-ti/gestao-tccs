@@ -10,6 +10,10 @@ on:
         description: 'Implantar a release publicada mais recente'
         type: boolean
         default: false
+      recover_version:
+        description: 'Versão pendente do manifesto a publicar a partir da main atual'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -27,7 +31,7 @@ jobs:
 
   tag-creation:
     name: Detect a merged release
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || !inputs.deploy)
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || !inputs.deploy || inputs.recover_version != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -41,9 +45,21 @@ jobs:
           fetch-depth: 0
       - name: Detect a new version at the release merge
         id: version
+        env:
+          RECOVER_VERSION: ${{ inputs.recover_version }}
+          DEPLOY: ${{ inputs.deploy }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag=$(jq -er '."."' .release-please-manifest.json)
           [[ "$tag" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          if [[ -n "$RECOVER_VERSION" ]]; then
+            [[ "$DEPLOY" != "true" ]]
+            published=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+            node scripts/controlled-publication.cjs recovery-notes "$RECOVER_VERSION" "$published" >/dev/null
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if git show HEAD^:.release-please-manifest.json >/dev/null 2>&1; then
             previous=$(git show HEAD^:.release-please-manifest.json | jq -er '."."')
           else
@@ -303,15 +319,27 @@ jobs:
           permission-issues: write
       - name: Publish the GitHub release
         id: release
+        if: inputs.recover_version == ''
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           target-branch: main
           token: ${{ steps.app-token.outputs.token }}
           skip-github-pull-request: true
       - name: Check the version created by Release Please
+        if: inputs.recover_version == ''
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
         run: test "$RELEASE_TAG" = "$CREATED_TAG"
+      - name: Publish the recovered version from the verified commit
+        if: inputs.recover_version != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          published=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          notes=$(mktemp)
+          node scripts/controlled-publication.cjs recovery-notes "$CREATED_TAG" "$published" > "$notes"
+          gh release create "$CREATED_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Release $CREATED_TAG" --notes-file "$notes" --latest
       - name: Confirm the Git release tag points to the compiled commit
         run: node scripts/controlled-publication.cjs verify-release-source "$CREATED_TAG"
 
@@ -328,7 +356,7 @@ jobs:
 
   deploy:
     name: Manual production deployment
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recover_version == '' && github.ref == 'refs/heads/main'
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 5
