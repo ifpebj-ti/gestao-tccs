@@ -9,7 +9,17 @@ using gestaotcc.WebApi.Validators.User;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 
-Program.CreateApplication(args).Run();
+var runDatabaseSetup = args.Contains("--migrate-and-seed", StringComparer.Ordinal);
+var applicationArgs = args.Where(argument => argument != "--migrate-and-seed").ToArray();
+if (runDatabaseSetup)
+{
+    await using var setupApp = Program.CreateDatabaseSetupApplication(applicationArgs);
+    Program.MigrateAndSeed(setupApp);
+}
+else
+{
+    Program.CreateApplication(applicationArgs).Run();
+}
 
 internal partial class Program
 {
@@ -71,13 +81,6 @@ internal partial class Program
             app.UseSwaggerUI();
         }
 
-        // Carregar migrations e Seeds
-        Log.Information("Executando Migrations");
-        using var scope = app.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        dbContext.Database.Migrate();
-        DbInitializer.Initialize(dbContext, new BcryptGateway());
-
         app.UseHangfireExtension(app.Services);
 
         app.UseCors("CorsPolicy");
@@ -96,5 +99,25 @@ internal partial class Program
         app.MapControllers();
 
         return app;
+    }
+
+    internal static WebApplication CreateDatabaseSetupApplication(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ApplicationName = typeof(Program).Assembly.GetName().Name
+        });
+        builder.Services.AddDbContextExtension(builder.Configuration);
+        return builder.Build();
+    }
+
+    internal static void MigrateAndSeed(WebApplication app)
+    {
+        app.Logger.LogInformation("Executando migrations e seed pelo comando controlado");
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        dbContext.Database.Migrate();
+        DbInitializer.Initialize(dbContext, new BcryptGateway());
     }
 }

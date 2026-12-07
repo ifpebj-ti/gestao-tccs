@@ -20,6 +20,13 @@ public class WebApiStartupTests
         {
             await using var db = database.Context();
             var connection = db.Database.GetConnectionString();
+            await using (var setupApp = Program.CreateDatabaseSetupApplication([
+                "--environment=Production", $"--ConnectionStrings:DefaultConnection={connection}"
+            ]))
+            {
+                Program.MigrateAndSeed(setupApp);
+            }
+
             await using var app = Program.CreateApplication([
                 "--environment=Production", "--urls=http://127.0.0.1:0",
                 $"--ConnectionStrings:DefaultConnection={connection}",

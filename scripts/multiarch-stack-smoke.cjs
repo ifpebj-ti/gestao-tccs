@@ -153,7 +153,7 @@ async function main() {
     const key = keyInfo.match(/Key ID:\s*(\S+)/)?.[1];
     const secret = keyInfo.match(/Secret key:\s*(\S+)/i)?.[1]; assert.ok(key && secret, 'Garage credentials missing');
     docker('exec', garage, '/garage', 'bucket', 'allow', '--read', '--write', '--owner', 'validation', '--key', key);
-    const backend = run('backend', `gradus-validation/backend:${tag}`, [
+    const backendArgs = [
       '-e', 'ASPNETCORE_ENVIRONMENT=Production',
       '-e', 'ConnectionStrings__DefaultConnection=Host=postgres;Database=gradus_stack;Username=postgres;Password=validation-only',
       '-e', 'JWT_SETTINGS__TOKEN_KEY=validation-only-key-at-least-thirty-two-characters',
@@ -164,12 +164,18 @@ async function main() {
       '-e', 'MailSettings__Name=Validation', '-e', 'MailSettings__EmailId=validation@example.com',
       '-e', 'CORS_SETTINGS__URL_FRONT=http://frontend:3000',
       '-e', 'URL_LOKI=http://127.0.0.1:3100', '-e', 'URL_TEMPO=http://127.0.0.1:4318'
-    ]);
+    ];
+    console.log('Running the explicit database migration and seed command');
+    docker('run', '--rm', '--platform', platform, '--network', name,
+      '-e', 'ASPNETCORE_ENVIRONMENT=Production',
+      '-e', 'ConnectionStrings__DefaultConnection=Host=postgres;Database=gradus_stack;Username=postgres;Password=validation-only',
+      `gradus-validation/backend:${tag}`, '--migrate-and-seed');
+    const backend = run('backend', `gradus-validation/backend:${tag}`, backendArgs);
     const frontend = run('frontend', `gradus-validation/frontend:${tag}`, [
       '-e', 'NEXT_PUBLIC_API_URL=http://backend:8080/api', '-e', `S3_KEY=${key}`, '-e', `S3_SECRET=${secret}`,
       '--mount', `type=bind,source=${__filename},target=/smoke.cjs,readonly`
     ]);
-    console.log('Five disposable containers started; waiting for API migrations and seed');
+    console.log('Five disposable containers started; waiting for the API');
     await wait('API', () => docker('exec', backend, 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/metrics'));
     process.stdout.write(docker('exec', frontend, 'node', '/smoke.cjs', '--probe'));
     console.log(`PASS: integrated five-service stack ${platform}`);
