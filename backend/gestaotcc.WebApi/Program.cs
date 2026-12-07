@@ -31,7 +31,12 @@ internal partial class Program
 
         // Add services to the container.
 
-        builder.Services.AddControllers(options => options.Filters.Add<PublicErrorResultFilter>()).ConfigureApiBehaviorOptions(options =>
+        builder.Services.AddScoped<CriticalOperationAuditFilter>();
+        builder.Services.AddControllers(options =>
+        {
+            options.Filters.Add<PublicErrorResultFilter>();
+            options.Filters.AddService<CriticalOperationAuditFilter>();
+        }).ConfigureApiBehaviorOptions(options =>
             options.InvalidModelStateResponseFactory = ApiErrors.InvalidModelState);
         // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
         builder.Services.AddEndpointsApiExplorer();
