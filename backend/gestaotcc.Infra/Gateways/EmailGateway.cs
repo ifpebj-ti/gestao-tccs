@@ -6,11 +6,12 @@ using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Domain.Errors;
 using gestaotcc.Domain.Exceptions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Scriban;
 
 namespace gestaotcc.Infra.Gateways;
 
-public class EmailGateway(IConfiguration configuration) : IEmailGateway
+public class EmailGateway(IConfiguration configuration, ILogger<EmailGateway> logger) : IEmailGateway
 {
     public async Task<ResultPattern<bool>> Send(SendEmailDTO emailDto)
     {
@@ -28,18 +29,18 @@ public class EmailGateway(IConfiguration configuration) : IEmailGateway
         }
         catch (SmtpException ex)
         {
-            Console.WriteLine($"SMTP Exception: {ex}");
-            return ResultPattern<bool>.FailureResult(ex.Message, 500);
+            logger.LogError("Falha SMTP ao enviar e-mail. Tipo de exceção: {ExceptionType}.", ex.GetType().Name);
+            return ResultPattern<bool>.FailureResult("Falha no envio do e-mail.", 500);
         }
         catch (AuthenticationException ex)
         {
-            Console.WriteLine($"Auth Exception: {ex}");
-            return ResultPattern<bool>.FailureResult(ex.Message, 500);
+            logger.LogError("Falha de autenticação SMTP ao enviar e-mail. Tipo de exceção: {ExceptionType}.", ex.GetType().Name);
+            return ResultPattern<bool>.FailureResult("Falha no envio do e-mail.", 500);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Other Exception: {ex}");
-            return ResultPattern<bool>.FailureResult(ex.Message, 500);
+            logger.LogError("Falha inesperada ao enviar e-mail. Tipo de exceção: {ExceptionType}.", ex.GetType().Name);
+            return ResultPattern<bool>.FailureResult("Falha no envio do e-mail.", 500);
         }
 
         return ResultPattern<bool>.SuccessResult();
