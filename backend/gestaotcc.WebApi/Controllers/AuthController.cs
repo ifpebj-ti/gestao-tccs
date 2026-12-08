@@ -76,7 +76,7 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
         ? Ok(new { session = BrowserSessionService.Display(User) })
         : Unauthorized();
 
-    [Authorize]
+    [AllowAnonymous]
     [DisableRateLimiting]
     [HttpPost("logout")]
     public async Task<IActionResult> LogoutBrowserSession([FromServices] IBrowserSessionService sessions,
@@ -88,8 +88,10 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
             return NoContent();
         }
 
-        if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-            User.Identity?.IsAuthenticated != true ||
+        if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return BadRequest();
+
+        if (User.Identity?.IsAuthenticated != true ||
             !long.TryParse(User.FindFirst("userId")?.Value, out var userId) ||
             !await users.RevokeBearerTokens(userId))
             return Unauthorized();
