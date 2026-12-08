@@ -199,4 +199,37 @@ public class ConfirmHardCoverUseCaseTests
 
         await _tccGateway.Received(1).Update(tcc);
     }
+
+    [Fact]
+    public async Task Execute_ShouldRejectCoordinatorWhoAuthoredTheTcc()
+    {
+        var coordinatorAuthor = new UserEntity
+        {
+            Id = 10,
+            Status = "ACTIVE",
+            CampiCourseId = 100,
+            Profile = [new ProfileEntity { Role = "COORDINATOR" }, new ProfileEntity { Role = "STUDENT" }]
+        };
+        _userGateway.FindById(10).Returns(coordinatorAuthor);
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            Step = StepTccType.FINALIZATION_AND_PUBLICATION.ToString(),
+            FinalSubmissionDeadline = DateTime.UtcNow.AddDays(20),
+            UserTccs = [new UserTccEntity
+            {
+                UserId = 10,
+                User = coordinatorAuthor,
+                Profile = new ProfileEntity { Role = "STUDENT" }
+            }]
+        };
+        _tccGateway.FindTccById(1).Returns(tcc);
+
+        var result = await _useCase.Execute(1, 10);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(403, result.ErrorDetails?.Status);
+        Assert.Null(tcc.HardCoverReceivedAt);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
 }

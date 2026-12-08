@@ -65,6 +65,7 @@ public class CatalogPostgresTests : IAsyncLifetime
         await using var command =
             new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", connection);
         await command.ExecuteNonQueryAsync();
+        NpgsqlConnection.ClearPool(connection);
     }
 
     [ProposalPostgresFact]

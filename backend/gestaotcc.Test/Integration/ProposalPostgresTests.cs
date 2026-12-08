@@ -62,6 +62,7 @@ public class ProposalPostgresTests : IAsyncLifetime
         await using var connection = new NpgsqlConnection(connectionString); await connection.OpenAsync();
         // schema is generated locally from a fixed prefix and a GUID; never supplied by the caller.
         await using var command = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", connection); await command.ExecuteNonQueryAsync();
+        NpgsqlConnection.ClearPool(connection);
     }
 
     private SubmitTccProposalUseCase Submit(AppDbContext context) => new(new UserGateway(context), new TccGateway(context),

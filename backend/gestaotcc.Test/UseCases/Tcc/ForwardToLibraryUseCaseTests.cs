@@ -196,6 +196,36 @@ public class ForwardToLibraryUseCaseTests
     }
 
     [Fact]
+    public async Task Execute_ShouldRejectCoordinatorWhoAuthoredTheTcc()
+    {
+        var coordinatorAuthor = new UserEntity
+        {
+            Id = 10,
+            Status = "ACTIVE",
+            Profile = [new ProfileEntity { Role = "COORDINATOR" }, new ProfileEntity { Role = "STUDENT" }]
+        };
+        _userGateway.FindById(10).Returns(coordinatorAuthor);
+        _tccGateway.FindTccById(1).Returns(new TccEntity
+        {
+            Id = 1,
+            Step = StepTccType.FINALIZATION_AND_PUBLICATION.ToString(),
+            HardCoverReceivedAt = DateTime.UtcNow.AddDays(-1),
+            UserTccs = [new UserTccEntity
+            {
+                UserId = 10,
+                User = coordinatorAuthor,
+                Profile = new ProfileEntity { Role = "STUDENT" }
+            }]
+        });
+
+        var result = await _useCase.Execute(1, 10);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(403, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
+
+    [Fact]
     public async Task Execute_ShouldReturnForbidden_WhenCoordinatorBelongsToDifferentCourseThanStudent()
     {
         var coordinator = new UserEntity
