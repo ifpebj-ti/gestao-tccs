@@ -1,4 +1,3 @@
-using gestaotcc.Domain.Entities.User;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -55,8 +54,7 @@ public class UserEmailMigrationTests : IAsyncLifetime
     public async Task Migration_NormalizesExistingEmailBeforeCreatingUniqueIndexes()
     {
         await using var db = Context();
-        db.Users.Add(NewUser(" Legacy.User@Example.org "));
-        await db.SaveChangesAsync();
+        await InsertLegacyUser(db, " Legacy.User@Example.org ");
 
         await db.Database.MigrateAsync();
 
@@ -68,8 +66,8 @@ public class UserEmailMigrationTests : IAsyncLifetime
     public async Task Migration_AbortsWithoutChangingRowsWhenNormalizedEmailsCollide()
     {
         await using var db = Context();
-        db.Users.AddRange(NewUser("Legacy.User@Example.org"), NewUser("legacy.user@example.org"));
-        await db.SaveChangesAsync();
+        await InsertLegacyUser(db, "Legacy.User@Example.org");
+        await InsertLegacyUser(db, "legacy.user@example.org");
 
         var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
 
@@ -87,8 +85,7 @@ public class UserEmailMigrationTests : IAsyncLifetime
     public async Task Migration_AbortsWithoutChangingRowsWhenEmailIsBlank()
     {
         await using var db = Context();
-        db.Users.Add(NewUser("   "));
-        await db.SaveChangesAsync();
+        await InsertLegacyUser(db, "   ");
 
         var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
 
@@ -98,15 +95,11 @@ public class UserEmailMigrationTests : IAsyncLifetime
         Assert.False(await IndexExists(db, "IX_Users_Email_Lower"));
     }
 
-    private static UserEntity NewUser(string email) => new()
-    {
-        Name = "Legacy account",
-        Email = email,
-        CPF = "00000000000",
-        Password = "already-hashed-test-value",
-        Status = "ACTIVE",
-        Phone = "0000000000"
-    };
+    private static Task<int> InsertLegacyUser(AppDbContext db, string email) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Users" ("Name", "Email", "CPF", "Password", "Status", "Phone")
+            VALUES ({"Legacy account"}, {email}, {"00000000000"}, {"already-hashed-test-value"}, {"ACTIVE"}, {"0000000000"})
+            """);
 
     private static async Task<bool> IndexExists(AppDbContext db, string indexName)
     {
