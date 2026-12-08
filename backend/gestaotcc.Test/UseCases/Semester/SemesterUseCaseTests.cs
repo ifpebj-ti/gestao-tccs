@@ -2,6 +2,7 @@ using gestaotcc.Application.Gateways;
 using gestaotcc.Application.UseCases.Semester;
 using gestaotcc.Domain.Dtos.Semester;
 using gestaotcc.Domain.Entities.Semester;
+using gestaotcc.Domain.Exceptions;
 using NSubstitute;
 
 namespace gestaotcc.Test.UseCases.Semester;
@@ -79,6 +80,20 @@ public class SemesterUseCaseTests
         Assert.False(result.IsSuccess);
         Assert.Equal(409, result.ErrorDetails?.Status);
         await _semesterGateway.DidNotReceive().Delete(Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task DeleteSemester_ShouldReturn409_WhenDependentAppearsDuringDelete()
+    {
+        var semester = new SemesterEntity(1, "2024.1", new DateTime(2024, 2, 1), new DateTime(2024, 7, 31), true);
+        _semesterGateway.FindById(1).Returns(Task.FromResult<SemesterEntity?>(semester));
+        _semesterGateway.Delete(1).Returns(Task.FromException(new RecordHasDependentsException("TCC vinculado")));
+
+        var useCase = new DeleteSemesterUseCase(_semesterGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
     }
 
     // ───────────── FindActiveSemestersUseCase ─────────────

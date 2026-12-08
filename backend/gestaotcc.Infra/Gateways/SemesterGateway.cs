@@ -1,5 +1,6 @@
 using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Entities.Semester;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,12 +39,22 @@ public class SemesterGateway(AppDbContext context) : ISemesterGateway
 
     public async Task Delete(long id)
     {
-        var semester = await FindById(id);
-        if (semester != null)
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var semester = await context.Semesters
+            .FromSqlInterpolated($"SELECT * FROM \"Semesters\" WHERE \"Id\" = {id} FOR UPDATE")
+            .SingleOrDefaultAsync();
+        if (semester is null)
         {
-            context.Semesters.Remove(semester);
-            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return;
         }
+
+        if (await HasDependents(id))
+            throw new RecordHasDependentsException("O semestre possui TCCs vinculados.");
+
+        context.Semesters.Remove(semester);
+        await context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task<bool> HasDependents(long semesterId)

@@ -5,6 +5,7 @@ using gestaotcc.Application.UseCases.Course;
 using gestaotcc.Domain.Dtos.Course;
 using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.Course;
+using gestaotcc.Domain.Exceptions;
 using NSubstitute;
 
 namespace gestaotcc.Test.UseCases.Course;
@@ -22,6 +23,8 @@ public class CourseUseCaseTests
     {
         _courseGateway.AtomicCatalogWrite(Arg.Any<Func<Task<ResultPattern<CourseEntity>>>>())
             .Returns(call => call.Arg<Func<Task<ResultPattern<CourseEntity>>>>()());
+        _courseGateway.AtomicCatalogWrite(Arg.Any<Func<Task<ResultPattern<bool>>>>())
+            .Returns(call => call.Arg<Func<Task<ResultPattern<bool>>>>()());
     }
 
     // ───────────── CreateCourseUseCase ─────────────
@@ -86,6 +89,21 @@ public class CourseUseCaseTests
         Assert.False(result.IsSuccess);
         Assert.Equal(409, result.ErrorDetails?.Status);
         await _courseGateway.DidNotReceive().DeleteCourse(Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task DeleteCourse_ShouldReturn409_WhenDependentAppearsDuringDelete()
+    {
+        var course = new CourseEntity(1, "Engenharia", "Superior");
+        _courseGateway.FindCourseForUpdate(1).Returns(Task.FromResult<CourseEntity?>(course));
+        _courseGateway.DeleteCourse(1).Returns(Task.FromException(
+            new RecordHasDependentsException("Usuário vinculado")));
+
+        var useCase = new DeleteCourseUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
     }
 
     [Fact]

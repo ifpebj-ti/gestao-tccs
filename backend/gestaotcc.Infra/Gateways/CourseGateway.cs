@@ -3,8 +3,10 @@ using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.CampiCourse;
 using gestaotcc.Domain.Entities.Course;
 using gestaotcc.Domain.Errors;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Infra.Database;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace gestaotcc.Infra.Gateways;
 public class CourseGateway(AppDbContext context) : ICourseGateway
@@ -84,7 +86,15 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
     {
         var campi = await FindCampiById(id);
         context.Campi.Remove(campi);
-        await context.SaveChangesAsync();
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception) when
+            (exception.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            throw new RecordHasDependentsException("O campus possui cursos ou usuários vinculados.", exception);
+        }
     }
 
     public async Task<bool> HasCampiDependents(long campiId)
@@ -133,8 +143,18 @@ public class CourseGateway(AppDbContext context) : ICourseGateway
     public async Task DeleteCourse(long id)
     {
         var course = await FindCourseById(id);
+        var links = await context.CampiCourses.Where(link => link.CourseId == id).ToListAsync();
+        context.CampiCourses.RemoveRange(links);
         context.Courses.Remove(course);
-        await context.SaveChangesAsync();
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception) when
+            (exception.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            throw new RecordHasDependentsException("O curso possui usuários vinculados.", exception);
+        }
     }
 
     public async Task<bool> HasCourseDependents(long courseId)

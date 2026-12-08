@@ -206,4 +206,161 @@ public class CatalogPostgresTests : IAsyncLifetime
 
         Assert.True(await semesterGateway.HasDependents(semester.Id));
     }
+
+    [ProposalPostgresFact]
+    public async Task DatabaseConstraintsPreventDeletingCatalogRowsWithDependents()
+    {
+        await using var db = Context();
+        DbInitializer.Initialize(db, new BcryptGateway());
+
+        var user = await db.Users.Include(item => item.CampiCourse).FirstAsync(item => item.CampiCourse != null);
+        var link = user.CampiCourse!;
+        var semester = await new SemesterGateway(db).Insert(new SemesterEntity
+        {
+            Name = "2027.1",
+            IsActive = true,
+            StartDate = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDate = new DateTime(2027, 7, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
+        var tcc = new TccEntity
+        {
+            Title = "TCC com semestre protegido",
+            Step = "START_AND_ORGANIZATION",
+            Status = "IN_PROGRESS",
+            CreationDate = DateTime.UtcNow,
+            SemesterId = semester.Id
+        };
+        db.Tccs.Add(tcc);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<PostgresException>(() => db.Campi
+            .Where(campus => campus.Id == link.CampiId).ExecuteDeleteAsync());
+        await Assert.ThrowsAsync<PostgresException>(() => db.Courses
+            .Where(course => course.Id == link.CourseId).ExecuteDeleteAsync());
+        await Assert.ThrowsAsync<PostgresException>(() => db.CampiCourses
+            .Where(item => item.Id == link.Id).ExecuteDeleteAsync());
+        await Assert.ThrowsAsync<PostgresException>(() => db.Semesters
+            .Where(item => item.Id == semester.Id).ExecuteDeleteAsync());
+
+        db.ChangeTracker.Clear();
+        Assert.Equal((long?)link.Id, await db.Users.Where(item => item.Id == user.Id)
+            .Select(item => item.CampiCourseId).SingleAsync());
+        Assert.Equal((long?)semester.Id, await db.Tccs.Where(item => item.Id == tcc.Id)
+            .Select(item => item.SemesterId).SingleAsync());
+
+        await ConcurrentCampusDeletionAndCourseCreationKeepCatalogConsistent();
+        await ConcurrentSemesterDeletionAndTccCreationNeverClearOrLeaveBrokenLinks();
+    }
+
+    private async Task ConcurrentCampusDeletionAndCourseCreationKeepCatalogConsistent()
+    {
+        await using var setup = Context();
+        var initialGateway = new CourseGateway(setup);
+        var campus = await initialGateway.InsertCampi(new CampiEntity
+        {
+            Name = "Campus concorrente " + Guid.NewGuid().ToString("N"),
+            City = "Teste"
+        });
+
+        async Task<gestaotcc.Domain.Errors.ResultPattern<CourseEntity>> CreateCourse()
+        {
+            await using var db = Context();
+            var gateway = new CourseGateway(db);
+            return await gateway.AtomicCatalogWrite(async () =>
+            {
+                if (await gateway.FindCampiForUpdate(campus.Id) is null)
+                    return gestaotcc.Domain.Errors.ResultPattern<CourseEntity>.FailureResult("Campus removido", 404);
+                var course = await gateway.InsertCourse(
+                    new CourseEntity(0, "Curso concorrente " + Guid.NewGuid().ToString("N"), "Superior"), campus.Id);
+                return gestaotcc.Domain.Errors.ResultPattern<CourseEntity>.SuccessResult(course);
+            });
+        }
+
+        async Task<gestaotcc.Domain.Errors.ResultPattern<bool>> DeleteCampus()
+        {
+            await using var db = Context();
+            var gateway = new CourseGateway(db);
+            return await gateway.AtomicCatalogWrite(async () =>
+            {
+                if (await gateway.FindCampiForUpdate(campus.Id) is null)
+                    return gestaotcc.Domain.Errors.ResultPattern<bool>.FailureResult("Campus removido", 404);
+                if (await gateway.HasCampiDependents(campus.Id))
+                    return gestaotcc.Domain.Errors.ResultPattern<bool>.FailureResult("Campus vinculado", 409);
+                await gateway.DeleteCampi(campus.Id);
+                return gestaotcc.Domain.Errors.ResultPattern<bool>.SuccessResult(true);
+            });
+        }
+
+        var createTask = CreateCourse();
+        var deleteTask = DeleteCampus();
+        await Task.WhenAll(createTask, deleteTask);
+        var createResult = await createTask;
+        var deleteResult = await deleteTask;
+
+        Assert.True(createResult.IsSuccess && !deleteResult.IsSuccess && deleteResult.ErrorDetails?.Status == 409 ||
+            !createResult.IsSuccess && createResult.ErrorDetails?.Status == 404 && deleteResult.IsSuccess);
+        Assert.Equal(createResult.IsSuccess, await setup.Campi.AnyAsync(item => item.Id == campus.Id));
+        Assert.Equal(createResult.IsSuccess, await setup.CampiCourses.AnyAsync(item => item.CampiId == campus.Id));
+    }
+
+    private async Task ConcurrentSemesterDeletionAndTccCreationNeverClearOrLeaveBrokenLinks()
+    {
+        await using var setup = Context();
+        var semester = await new SemesterGateway(setup).Insert(new SemesterEntity
+        {
+            Name = "Sem-" + Guid.NewGuid().ToString("N"),
+            IsActive = true,
+            StartDate = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDate = new DateTime(2027, 7, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        async Task<Exception?> CreateTcc()
+        {
+            await using var db = Context();
+            db.Tccs.Add(new TccEntity
+            {
+                Title = "TCC concorrente " + Guid.NewGuid().ToString("N"),
+                Step = "START_AND_ORGANIZATION",
+                Status = "IN_PROGRESS",
+                CreationDate = DateTime.UtcNow,
+                SemesterId = semester.Id
+            });
+            try
+            {
+                await db.SaveChangesAsync();
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        async Task<Exception?> DeleteSemester()
+        {
+            await using var db = Context();
+            try
+            {
+                await new SemesterGateway(db).Delete(semester.Id);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        var createTask = CreateTcc();
+        var deleteTask = DeleteSemester();
+        await Task.WhenAll(createTask, deleteTask);
+
+        var semesterExists = await setup.Semesters.AnyAsync(item => item.Id == semester.Id);
+        var tccSemesterId = await setup.Tccs.Where(item => item.Title.StartsWith("TCC concorrente "))
+            .Select(item => item.SemesterId).SingleOrDefaultAsync();
+        Assert.True(semesterExists && tccSemesterId == semester.Id || !semesterExists && tccSemesterId is null);
+        var createFailure = await createTask;
+        var deleteFailure = await deleteTask;
+        Assert.True(createFailure is null && deleteFailure is RecordHasDependentsException ||
+            createFailure is DbUpdateException && deleteFailure is null);
+    }
 }
