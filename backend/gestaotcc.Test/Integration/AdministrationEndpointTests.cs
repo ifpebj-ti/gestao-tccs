@@ -696,6 +696,8 @@ public class AdministrationEndpointTests : IAsyncLifetime
     [ProposalPostgresFact]
     public async Task OpenApiIncludesAdministrativeAndProposalRoutesAndBearerAuthentication()
     {
+        _ = app.Services.GetRequiredService<Swashbuckle.AspNetCore.Swagger.ISwaggerProvider>()
+            .GetSwagger("v1");
         var document = await Json(await client.GetAsync("/swagger/v1/swagger.json"));
         Assert.True(document.GetProperty("paths").TryGetProperty("/api/Tcc/proposal", out _));
         Assert.True(document.GetProperty("paths").TryGetProperty("/api/User", out _));

@@ -690,7 +690,7 @@ public class TccController : ControllerBase
     [HttpPost("{tccId}/upload-file")]
     [RequestSizeLimit(gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
-    public async Task<ActionResult<MessageSuccessResponseModel>> UploadTccFile([FromRoute] long tccId, [FromForm] IFormFile file,
+    public async Task<ActionResult<MessageSuccessResponseModel>> UploadTccFile([FromRoute] long tccId, IFormFile file,
         [FromServices] UploadTccFileUseCase uploadTccFileUseCase)
     {
         if (file == null || file.Length == 0)
@@ -721,7 +721,7 @@ public class TccController : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
     public async Task<ActionResult<MessageSuccessResponseModel>> UploadFinalTccFile(
         [FromRoute] long tccId, 
-        [FromForm] IFormFile file,
+        IFormFile file,
         [FromServices] UploadFinalTccFileUseCase uploadFinalTccFileUseCase)
     {
         var userIdClaim = User.FindFirst("userId")?.Value;
