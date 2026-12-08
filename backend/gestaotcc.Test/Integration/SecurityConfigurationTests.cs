@@ -81,8 +81,11 @@ public class SecurityConfigurationTests
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        { ["ReverseProxy:TrustedAddresses"] = "192.0.2.1" });
         builder.Services.AddOwnPasswordRateLimit();
         await using var app = builder.Build();
+        app.UseForwardedHeaders(TrustedProxy.FromConfiguration(builder.Configuration)!);
         app.UseRateLimiter();
         app.MapPost("/auth", () => "ok").RequireRateLimiting("public-auth");
         await app.StartAsync();
@@ -97,6 +100,38 @@ public class SecurityConfigurationTests
         using var rejected = await client.PostAsync("/auth", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(60), rejected.Headers.RetryAfter?.Delta);
+    }
+
+    [Fact]
+    public async Task PublicAuthenticationRateLimitsByForwardedClientFromTrustedProxy()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        { ["ReverseProxy:TrustedAddresses"] = "127.0.0.1" });
+        builder.Services.AddOwnPasswordRateLimit();
+        await using var app = builder.Build();
+        app.UseForwardedHeaders(TrustedProxy.FromConfiguration(builder.Configuration)!);
+        app.UseRateLimiter();
+        app.MapPost("/auth", () => "ok").RequireRateLimiting("public-auth");
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var client = new HttpClient { BaseAddress = new Uri(address) };
+        foreach (var forwardedClient in new[] { "203.0.113.10", "203.0.113.11" })
+        {
+            client.DefaultRequestHeaders.Remove("X-Forwarded-For");
+            client.DefaultRequestHeaders.Add("X-Forwarded-For", forwardedClient);
+            for (var i = 0; i < 10; i++)
+            {
+                using var result = await client.PostAsync("/auth", null);
+                Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            }
+
+            using var rejected = await client.PostAsync("/auth", null);
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        }
     }
 
     [Fact]

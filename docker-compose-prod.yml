@@ -2,7 +2,7 @@ version: "3.8"
 
 x-backend-environment: &backend-environment
   - ASPNETCORE_ENVIRONMENT=Production
-  - ReverseProxy__TrustedAddresses=${TRUSTED_API_PROXIES:-}
+  - ReverseProxy__TrustedAddresses=${TRUSTED_API_PROXIES:?Set stable trusted proxy IPs in TRUSTED_API_PROXIES, separated by semicolons}
   - AllowedHosts=${ALLOWED_API_HOSTS:-*}
   - PublicApiUrl=${NEXT_PUBLIC_API_URL:-}
   - ConnectionStrings__DefaultConnection=${DEFAULTCONNECTION}

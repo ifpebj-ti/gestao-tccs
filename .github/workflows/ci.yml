@@ -50,6 +50,8 @@ jobs:
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -shellcheck= .github/workflows/*.yml
       - name: Verify the production frontend and API are not published directly
         shell: bash
+        env:
+          TRUSTED_API_PROXIES: 192.0.2.10
         run: |
           docker compose --env-file .env.example -f docker-compose-prod.yml config --format json |
             jq -e '[.services.frontend.ports, .services.backend.ports] | all(. == null or . == [])'

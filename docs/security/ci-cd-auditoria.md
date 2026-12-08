@@ -84,7 +84,7 @@ O opt-in manual `deploy` de `production.yml` usa a última release publicada e v
 
 ### Proxy, hosts e portas administrativas
 
-Configure `TRUSTED_API_PROXIES` com os IPs exatos dos proxies que fazem a última conexão com a API, separados por `;`. Reserve endereços estáveis para esses proxies e confirme os endereços no ambiente antes de aplicar o Compose. Quando a lista está vazia, o Kestrel usa o endereço da conexão direta. O recurso aceita apenas um salto e encaminha endereço e protocolo, sem substituir o `Host`.
+Configure `TRUSTED_API_PROXIES` com os IPs exatos dos proxies que fazem a última conexão com a API, separados por `;`. Reserve endereços estáveis para esses proxies e confirme os endereços no ambiente antes de aplicar o Compose. O Compose de produção recusa iniciar se essa variável estiver ausente ou vazia. A API aceita `X-Forwarded-For` e `X-Forwarded-Proto` somente quando a conexão imediata vem de um IP listado; o limite de requisições usa o IP resultante dessa validação. O recurso aceita apenas um salto e não substitui o `Host`.
 
 Em produção, `NEXT_PUBLIC_API_URL` fornece o host público para a filtragem da API. Use `ALLOWED_API_HOSTS` para listar explicitamente outros hosts legítimos, como domínios internos de monitoração. Após configurar o proxy, verifique o HTTPS, o login Google e o rate limit com duas origens autorizadas. As interfaces administrativas são acessíveis pela rede interna ou via túnel SSH. As portas públicas 80 e 443 continuam no proxy.
 
