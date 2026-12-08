@@ -22,6 +22,10 @@ public class CreateTccUseCase(IUserGateway userGateway, ITccGateway tccGateway, 
             logger.LogWarning("Falha na criação do TCC: Orientador com Id {AdvisorId} não encontrado.", data.AdvisorId);
             return ResultPattern<string>.FailureResult("Erro ao criar tcc", 404);
         }
+
+        if (users.Any(student => student.Id == advisor.Id) ||
+            studentEmails.Any(email => string.Equals(email.Trim(), advisor.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
+            return ResultPattern<string>.FailureResult("O orientador não pode ser autor do mesmo TCC.", 400);
         
         foreach (var student in users)
         {

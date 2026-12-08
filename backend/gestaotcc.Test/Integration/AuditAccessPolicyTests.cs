@@ -66,6 +66,29 @@ public class AuditAccessPolicyTests
         Assert.Null(result.Data);
     }
 
+    [Fact]
+    public async Task TccAuthorWithCoordinatorRole_CannotManageTheirOwnTcc()
+    {
+        var users = Substitute.For<IUserGateway>();
+        var authorAndCoordinator = Account(10, "COORDINATOR", 7);
+        users.FindById(10).Returns(authorAndCoordinator);
+        var tccs = Substitute.For<ITccGateway>();
+        tccs.FindTccById(1).Returns(new TccEntity
+        {
+            Id = 1,
+            UserTccs = [new UserTccEntity
+            {
+                UserId = 10,
+                User = authorAndCoordinator,
+                Profile = new ProfileEntity { Role = "STUDENT" }
+            }]
+        });
+
+        var access = new TccAccessUseCase(tccs, users);
+
+        Assert.False(await access.CanManage(1, 10));
+    }
+
     [Theory]
     [InlineData("STUDENT", 7L, false)]
     [InlineData("ADVISOR", 7L, false)]

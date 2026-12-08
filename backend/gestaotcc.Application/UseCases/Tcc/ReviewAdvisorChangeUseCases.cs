@@ -25,6 +25,9 @@ public class ApproveAdvisorChangeUseCase(
 
         var change = (await tccGateway.FindPendingAdvisorChange(tccId));
         if (change == null || change.Status != "PENDING_COORDINATION") return ResultPattern<bool>.FailureResult("Não há solicitação aguardando homologação.", 409);
+        if (TccApprovalPolicy.IsAuthor(tcc, coordinatorId) || change.RequesterUserId == coordinatorId ||
+            change.CurrentAdvisorId == coordinatorId || change.SuggestedAdvisorId == coordinatorId)
+            return ResultPattern<bool>.FailureResult("A pessoa autora ou diretamente envolvida não pode homologar esta solicitação.", 403);
         if (!change.SuggestedAdvisorId.HasValue) return ResultPattern<bool>.FailureResult("A solicitação não informa o novo orientador.", 409);
         var replacement = await userGateway.FindById(change.SuggestedAdvisorId.Value);
         if (replacement == null || replacement.Status != "ACTIVE" || !replacement.Profile.Any(p => p.Role == "ADVISOR"))
@@ -90,6 +93,9 @@ public class RejectAdvisorChangeUseCase(
         if (!coordinator.CampiCourseId.HasValue || !courseIds.Contains(coordinator.CampiCourseId)) return ResultPattern<bool>.FailureResult("Acesso não autorizado para o curso deste TCC.", 403);
         var change = await tccGateway.FindPendingAdvisorChange(tccId);
         if (change == null || change.Status != "PENDING_COORDINATION") return ResultPattern<bool>.FailureResult("Não há solicitação aguardando homologação.", 409);
+        if (TccApprovalPolicy.IsAuthor(tcc, coordinatorId) || change.RequesterUserId == coordinatorId ||
+            change.CurrentAdvisorId == coordinatorId || change.SuggestedAdvisorId == coordinatorId)
+            return ResultPattern<bool>.FailureResult("A pessoa autora ou diretamente envolvida não pode revisar esta solicitação.", 403);
         change.Status = "REJECTED";
         change.ReviewNotes = dto.ReviewNotes.Trim();
         change.ReviewedAt = DateTime.UtcNow;

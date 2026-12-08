@@ -1,6 +1,7 @@
 using gestaotcc.Application.Factories;
 using gestaotcc.Application.Gateways;
 using gestaotcc.Application.Helpers;
+using gestaotcc.Application.UseCases.Tcc;
 using gestaotcc.Domain.Dtos.Signature;
 using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Domain.Enums;
@@ -518,6 +519,9 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
 
     private bool AllDocumentsInStepAreSigned(TccEntity tcc, List<DocumentEntity> documents)
     {
+        if (TccApprovalPolicy.HasIncompatibleSignatureRoles(tcc))
+            return false;
+
         foreach (var document in documents)
         {
             var docType = document.DocumentType;
@@ -590,6 +594,9 @@ public class SignSignatureUseCase(IDocumentTypeGateway documentTypeGateway, ITcc
     
     private bool UserCanSignDocument(UserEntity user, TccEntity tcc, DocumentEntity document)
     {
+        if (TccApprovalPolicy.HasIncompatibleSignatureRoles(tcc, user.Id))
+            return false;
+
         var advisorChange = tcc.AdvisorChanges?.FirstOrDefault(ac => ac.DocumentId == document.Id);
         if (advisorChange != null)
         {

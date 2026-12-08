@@ -200,6 +200,50 @@ public class SignSignatureUseCaseTests
     }
 
     [Fact]
+    public async Task Execute_ShouldRejectSignatureWhenAuthorAndAdvisorRolesBelongToTheSameUser()
+    {
+        var user = new UserEntity { Id = 1, Name = "User" };
+        var studentProfile = new ProfileEntity { Id = 1, Role = RoleType.STUDENT.ToString() };
+        var advisorProfile = new ProfileEntity { Id = 2, Role = RoleType.ADVISOR.ToString() };
+        var docType = new DocumentTypeEntity
+        {
+            Id = 1,
+            Name = "Documento - aprovação",
+            SignatureOrder = 2,
+            MethodSignature = MethoSignatureType.ONLY_DOCS.ToString(),
+            Profiles = [studentProfile, advisorProfile]
+        };
+        var document = new DocumentEntity
+        {
+            Id = 1,
+            DocumentTypeId = docType.Id,
+            DocumentType = docType,
+            FileName = "documento",
+            Signatures = []
+        };
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            Step = StepTccType.START_AND_ORGANIZATION.ToString(),
+            Documents = [document],
+            UserTccs =
+            [
+                new UserTccEntity { UserId = user.Id, User = user, Profile = studentProfile },
+                new UserTccEntity { UserId = user.Id, User = user, Profile = advisorProfile }
+            ]
+        };
+        _tccGateway.FindTccById(1).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns([docType]);
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            1, 1, user.Id, CreateSignedPdfBytes("Documento"), 1, "application/pdf", "Documento.pdf"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Empty(document.Signatures);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
+
+    [Fact]
     public async Task Execute_ShouldAddSignature_AndMoveStep_WhenAllDocumentsAreSigned()
     {
         var user = new UserEntity { Id = 1, Name = "User", Email = "email@email.com" };

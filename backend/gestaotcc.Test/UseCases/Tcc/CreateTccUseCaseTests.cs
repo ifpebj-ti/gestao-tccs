@@ -97,6 +97,27 @@ public class CreateTccUseCaseTests
     }
 
     [Fact]
+    public async Task Execute_ShouldReject_WhenAdvisorIsAlsoListedAsAuthor()
+    {
+        var advisor = new UserEntity
+        {
+            Id = 10,
+            Name = "Orientador e estudante",
+            Email = "same@example.com",
+            Profile = [new ProfileEntity { Role = "ADVISOR" }, new ProfileEntity { Role = "STUDENT" }]
+        };
+        _userGateway.FindAllByEmail(Arg.Any<List<string>>()).Returns([advisor]);
+        _userGateway.FindById(advisor.Id).Returns(advisor);
+
+        var result = await _useCase.Execute(new CreateTccDTO(
+            [new StudentsToCreateTccDTO(advisor.Email, 1)], "TCC", "Resumo", advisor.Id));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(400, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Save(Arg.Any<TccEntity>());
+    }
+
+    [Fact]
     public async Task Execute_ShouldReturnFailure_WhenAdvisorNotFound()
     {
         _userGateway.FindById(Arg.Any<long>()).Returns((UserEntity?)null);

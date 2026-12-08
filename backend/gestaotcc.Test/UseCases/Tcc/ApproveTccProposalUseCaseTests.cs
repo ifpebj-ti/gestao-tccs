@@ -109,6 +109,25 @@ public class ApproveTccProposalUseCaseTests
     }
 
     [Fact]
+    public async Task Execute_ShouldRejectAuthorWhoAlsoHasAdvisorAssignment()
+    {
+        var tcc = BuildBasicTcc();
+        tcc.UserTccs.Add(new UserTccEntity
+        {
+            UserId = 1,
+            User = tcc.UserTccs.First(member => member.UserId == 1).User,
+            Profile = new ProfileEntity { Role = RoleType.ADVISOR.ToString() }
+        });
+        _tccGateway.FindTccById(5).Returns(tcc);
+
+        var result = await _useCase.Execute(5, 1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(403, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
+
+    [Fact]
     public async Task Execute_ShouldReturnFailure_WhenTccIsNotPendingApproval()
     {
         var tcc = new TccEntity
