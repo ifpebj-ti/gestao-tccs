@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { candidateTag, validateCandidate, publicationPlan, Registry, releasePreflight, verifyReleaseSource,
+const { candidateTag, validateCandidate, publicationPlan, Registry, releasePreflight, verifyReleaseSource, recoveryNotes,
   assembleRelease, promoteRelease, badgePayload, main } = require('../controlled-publication.cjs');
 
 const sha = 'a'.repeat(40);
@@ -13,6 +13,17 @@ const env = { GITHUB_SHA: sha, GITHUB_RUN_ID: '12345', GITHUB_RUN_ATTEMPT: '1',
 const image = 'ghcr.io/ifpebj-ti/gestaotccs-frontend';
 const digest = bytes => `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`;
 const json = data => JSON.stringify(data);
+
+test('recovery uses only the current changelog entry for an unpublished manifest version', () => {
+  const changelog = '# Changelog\n\n## [2.17.0](comparison)\n\n### Fixes\n\n* Correção\n\n## [2.16.0](previous)\n\n* Histórico';
+  assert.equal(recoveryNotes('2.17.0', '2.16.0', '2.17.0', changelog), '### Fixes\n\n* Correção');
+  assert.throws(() => recoveryNotes('2.18.0', '2.16.0', '2.17.0', changelog), /manifest/);
+  for (const published of ['2.17.0', '2.18.0', '3.0.0']) {
+    assert.throws(() => recoveryNotes('2.17.0', published, '2.17.0', changelog), /newer/);
+  }
+  assert.throws(() => recoveryNotes('2.17.0', '2.16.0', '2.17.0', '## [2.16.0](previous)\n* Histórico'), /changelog/);
+  assert.throws(() => recoveryNotes('2.17.0', '2.16.0', '2.17.0', '## [2.17.0](comparison)'), /notes/);
+});
 
 test('publication is off by default and requires the exact selected SHA when enabled', () => {
   assert.equal(publicationPlan(env).publish, false);

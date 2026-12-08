@@ -16,6 +16,7 @@ public static class SerilogExtension
             configuration.ReadFrom.Configuration(context.Configuration)
                 .MinimumLevel.Information()
                 .Enrich.FromLogContext()
+                .Enrich.With<SensitiveDataLogEnricher>()
                 .Enrich.WithOpenTelemetrySpanId()
                 .Enrich.WithOpenTelemetryTraceId()
                 .Filter.ByExcluding(logEvent =>

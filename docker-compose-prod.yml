@@ -1,36 +1,52 @@
 version: "3.8"
 
+x-backend-environment: &backend-environment
+  - ASPNETCORE_ENVIRONMENT=Production
+  - ReverseProxy__TrustedAddresses=${TRUSTED_API_PROXIES:-}
+  - AllowedHosts=${ALLOWED_API_HOSTS:-*}
+  - PublicApiUrl=${NEXT_PUBLIC_API_URL:-}
+  - ConnectionStrings__DefaultConnection=${DEFAULTCONNECTION}
+  - JWT_SETTINGS__TOKEN_KEY=${TOKEN_KEY}
+  - GovBrSigning__RootCertificateBase64=${GOVBR_ROOT_CERTIFICATE_BASE64:-}
+  - JWT_SETTINGS__ACCESSTOKEN_EXPIRATION_TIME=${ACCESSTOKEN_EXPIRATION_TIME}
+  - MailSettings__Host=${MAILSETTINGS_HOST}
+  - MailSettings__Port=${MAILSETTINGS_PORT}
+  - MailSettings__Name=${MAILSETTINGS_NAME}
+  - MailSettings__EmailId=${MAILSETTINGS_EMAILID}
+  - MailSettings__UserName=${MAILSETTINGS_USERNAME}
+  - MailSettings__Password=${MAILSETTINGS_PASSWORD}
+  - COMBINATION_STRING_FOR_ACCESSCODE=${COMBINATION_STRING_FOR_ACCESSCODE}
+  - STORAGE_SETTINGS__ENDPOINT=${STORAGE_ENDPOINT}
+  - STORAGE_SETTINGS__ACCESS_KEY=${STORAGE_ACCESS_KEY}
+  - STORAGE_SETTINGS__SECRET_KEY=${STORAGE_SECRET_KEY}
+  - STORAGE_SETTINGS__BUCKET_NAME=${STORAGE_BUCKET_NAME}
+  - CORS_SETTINGS__URL_FRONT=${CORS_SETTINGS_URL_FRONT}
+  - GoogleAuth__ClientId=${GOOGLE_CLIENT_ID}
+  - GoogleAuth__ClientSecret=${GOOGLE_CLIENT_SECRET}
+  - GoogleAuth__RedirectUri=${GOOGLE_REDIRECT_URI}
+  - GoogleAuth__AllowedDomains=${GOOGLE_ALLOWED_DOMAINS}
+  - URL_TEMPO=${URL_TEMPO}
+  - URL_LOKI=${URL_LOKI}
+
 services:
+  backend-migrations:
+    image: ghcr.io/ifpebj-ti/gestaotccs-backend:${APP_VERSION:-latest}
+    container_name: gestao-backend-migrations
+    command: ["--migrate-and-seed"]
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=${DEFAULTCONNECTION}
+    restart: "no"
+    networks:
+      - back_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend:
     image: ghcr.io/ifpebj-ti/gestaotccs-backend:${APP_VERSION:-latest}
     container_name: gestao-backend
-    environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      - ReverseProxy__TrustedAddresses=${TRUSTED_API_PROXIES:-}
-      - AllowedHosts=${ALLOWED_API_HOSTS:-*}
-      - PublicApiUrl=${NEXT_PUBLIC_API_URL:-}
-      - ConnectionStrings__DefaultConnection=${DEFAULTCONNECTION}
-      - JWT_SETTINGS__TOKEN_KEY=${TOKEN_KEY}
-      - GovBrSigning__RootCertificateBase64=${GOVBR_ROOT_CERTIFICATE_BASE64:-}
-      - JWT_SETTINGS__ACCESSTOKEN_EXPIRATION_TIME=${ACCESSTOKEN_EXPIRATION_TIME}
-      - MailSettings__Host=${MAILSETTINGS_HOST}
-      - MailSettings__Port=${MAILSETTINGS_PORT}
-      - MailSettings__Name=${MAILSETTINGS_NAME}
-      - MailSettings__EmailId=${MAILSETTINGS_EMAILID}
-      - MailSettings__UserName=${MAILSETTINGS_USERNAME}
-      - MailSettings__Password=${MAILSETTINGS_PASSWORD}
-      - COMBINATION_STRING_FOR_ACCESSCODE=${COMBINATION_STRING_FOR_ACCESSCODE}
-      - STORAGE_SETTINGS__ENDPOINT=${STORAGE_ENDPOINT}
-      - STORAGE_SETTINGS__ACCESS_KEY=${STORAGE_ACCESS_KEY}
-      - STORAGE_SETTINGS__SECRET_KEY=${STORAGE_SECRET_KEY}
-      - STORAGE_SETTINGS__BUCKET_NAME=${STORAGE_BUCKET_NAME}
-      - CORS_SETTINGS__URL_FRONT=${CORS_SETTINGS_URL_FRONT}
-      - GoogleAuth__ClientId=${GOOGLE_CLIENT_ID}
-      - GoogleAuth__ClientSecret=${GOOGLE_CLIENT_SECRET}
-      - GoogleAuth__RedirectUri=${GOOGLE_REDIRECT_URI}
-      - GoogleAuth__AllowedDomains=${GOOGLE_ALLOWED_DOMAINS}
-      - URL_TEMPO=${URL_TEMPO}
-      - URL_LOKI=${URL_LOKI}
+    environment: *backend-environment
     restart: unless-stopped
     networks:
       - front_net
@@ -38,6 +54,8 @@ services:
       - observability-net
       - management-net
     depends_on:
+      backend-migrations:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
 

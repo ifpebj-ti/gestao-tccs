@@ -7,7 +7,7 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     ignore:
       # O frontend e a CI usam Node.js 24.
       - dependency-name: '@types/node'
@@ -17,6 +17,9 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: eslint-config-next
         update-types: ['version-update:semver-major']
+      # eslint-config-next 15 aceita até ESLint 9. Rever junto com a issue #825.
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
     groups:
       react:
         patterns: [react, react-dom, '@types/react', '@types/react-dom']
@@ -24,6 +27,9 @@ updates:
         patterns: [tailwindcss, '@tailwindcss/*']
       fontawesome:
         patterns: ['@fortawesome/*']
+      npm-compatible:
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: nuget
     target-branch: develop
     cooldown:
@@ -31,7 +37,7 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     ignore:
       # As ferramentas do EF acompanham a versão do runtime do backend.
       - dependency-name: Microsoft.EntityFrameworkCore.Tools
@@ -39,6 +45,12 @@ updates:
     groups:
       hangfire:
         patterns: ['Hangfire.*']
+      opentelemetry:
+        patterns: ['OpenTelemetry', 'OpenTelemetry.*']
+        update-types: [minor, patch]
+      nuget-compatible:
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     target-branch: develop
     cooldown:
