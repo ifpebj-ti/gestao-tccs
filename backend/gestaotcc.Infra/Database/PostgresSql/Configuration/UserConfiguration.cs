@@ -37,6 +37,10 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
             .HasMaxLength(255)
             .IsRequired();
 
+        builder.Property(x => x.BearerTokenVersion)
+            .HasDefaultValue(0)
+            .IsRequired();
+
         builder.Property(x => x.Status)
             .HasMaxLength(15)
             .IsRequired();

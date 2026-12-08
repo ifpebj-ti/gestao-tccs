@@ -12,6 +12,7 @@ public interface IUserGateway
     Task Save(UserEntity user);
     Task Update(UserEntity user);
     Task<bool> UpdatePhone(long userId, string phone);
+    Task<bool> RevokeBearerTokens(long userId);
     Task<bool> UpdateOwnPassword(long userId, string previousHash, string newHash);
     Task<bool> ResetPassword(long userId, string previousHash, long accessCodeId, string code, string newHash);
     Task<bool> CompleteFirstAccess(long userId, string previousHash, long inviteId, string code, string newHash);

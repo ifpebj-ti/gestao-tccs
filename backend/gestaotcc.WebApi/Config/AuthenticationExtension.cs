@@ -66,7 +66,9 @@ public static class AuthenticationExtension
                     var users = context.HttpContext.RequestServices.GetRequiredService<IUserGateway>();
                     var user = await users.FindById(userId);
                     var stamp = context.Principal?.FindFirst("securityStamp")?.Value;
+                    var tokenVersion = context.Principal?.FindFirst("bearerTokenVersion")?.Value;
                     if (user is null || user.Status != "ACTIVE" || stamp is null || stamp.Length != 64 ||
+                        !int.TryParse(tokenVersion, out var parsedTokenVersion) || parsedTokenVersion != user.BearerTokenVersion ||
                         context.Principal?.FindFirst("campiCourseId")?.Value != (user.CampiCourseId?.ToString() ?? "") ||
                         !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(stamp),
                             Encoding.ASCII.GetBytes(AccessTokenStamp.Create(user.Id, user.Password, key))))

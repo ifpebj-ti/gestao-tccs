@@ -29,6 +29,7 @@ public class TokenGateway(IConfiguration configuration) : ITokenGateway
                 new Claim("securityStamp", gestaotcc.Infra.Security.AccessTokenStamp.Create(user.Id, user.Password, key)),
                 new Claim(ClaimTypes.Name, user.Name),
                 new Claim("userId", user.Id.ToString()),
+                new Claim("bearerTokenVersion", user.BearerTokenVersion.ToString()),
                 new Claim("campiCourseId", user.CampiCourseId.ToString()!)
             }.Concat(user.Profile.Select(p => new Claim(ClaimTypes.Role, p.Role)))
             ),
