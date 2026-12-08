@@ -1,4 +1,5 @@
 using gestaotcc.Application.UseCases.Auth;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Dtos.Auth;
 using gestaotcc.WebApi.ResponseModels;
 using gestaotcc.WebApi.ResponseModels.Auth;
@@ -10,7 +11,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.AspNetCore.Mvc;
 using Serilog;
-using gestaotcc.WebApi.Config;
 using Microsoft.AspNetCore.RateLimiting;
 
 
@@ -69,20 +69,30 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
         return Ok(new LoginResponseModel(useCaseResult.Data.AccessToken, useCaseResult.Data.IsDevTest, useCaseResult.Data.IsTempDevTestPassword));
     }
 
-    [Authorize]
+    [AllowAnonymous]
     [DisableRateLimiting]
     [HttpGet("session")]
     public IActionResult BrowserSession() => User.Identity?.AuthenticationType == "GradusBrowser"
         ? Ok(new { session = BrowserSessionService.Display(User) })
         : Unauthorized();
 
-    [AllowAnonymous]
+    [Authorize]
     [DisableRateLimiting]
     [HttpPost("logout")]
-    public async Task<IActionResult> LogoutBrowserSession([FromServices] IBrowserSessionService sessions)
+    public async Task<IActionResult> LogoutBrowserSession([FromServices] IBrowserSessionService sessions,
+        [FromServices] IUserGateway users)
     {
-        if (!BrowserSessionService.IsBrowserRequest(HttpContext)) return BadRequest();
-        await sessions.Revoke(HttpContext);
+        if (BrowserSessionService.IsBrowserRequest(HttpContext))
+        {
+            await sessions.Revoke(HttpContext);
+            return NoContent();
+        }
+
+        if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
+            User.Identity?.IsAuthenticated != true ||
+            !long.TryParse(User.FindFirst("userId")?.Value, out var userId) ||
+            !await users.RevokeBearerTokens(userId))
+            return Unauthorized();
         return NoContent();
     }
 

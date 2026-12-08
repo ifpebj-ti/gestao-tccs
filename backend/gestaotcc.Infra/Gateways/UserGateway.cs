@@ -78,6 +78,15 @@ public class UserGateway(AppDbContext context) : IUserGateway
         return affected == 1;
     }
 
+    public async Task<bool> RevokeBearerTokens(long userId)
+    {
+        var affected = await context.Users
+            .Where(user => user.Id == userId && user.Status == "ACTIVE")
+            .ExecuteUpdateAsync(update => update.SetProperty(
+                user => user.BearerTokenVersion, user => user.BearerTokenVersion + 1));
+        return affected == 1;
+    }
+
     public async Task<bool> UpdateStudentProfile(long userId, UpdateStudentProfileDTO data, string shift)
     {
         var affected = await context.Users

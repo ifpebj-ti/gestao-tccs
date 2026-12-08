@@ -16,6 +16,7 @@ public class UserEntity
     public string CPF { get; set; } = string.Empty;
     public string? SIAPE { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public int BearerTokenVersion { get; set; }
     public string Status { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string? UserClass { get; set; } = string.Empty;
