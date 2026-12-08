@@ -35,8 +35,13 @@ public class SecurityHeadersMiddleware
             ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
             : "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
-        // HSTS - Informa aos navegadores para acessar este servidor apenas via HTTPS
-        context.Response.Headers.Append("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        // O host público atende frontend e API. Não habilitar includeSubDomains sem
+        // confirmar HTTPS em todos os subdomínios. O proxy confiável define o esquema
+        // efetivo antes deste middleware.
+        if (context.Request.IsHttps)
+            context.Response.Headers["Strict-Transport-Security"] = "max-age=63072000";
+        else
+            context.Response.Headers.Remove("Strict-Transport-Security");
 
         if (context.Request.Path.StartsWithSegments("/api"))
         {

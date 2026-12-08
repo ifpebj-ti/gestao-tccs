@@ -7,6 +7,7 @@ using gestaotcc.Infra.Gateways;
 using gestaotcc.Application.Gateways;
 using gestaotcc.WebApi.Controllers;
 using gestaotcc.WebApi.Config;
+using gestaotcc.WebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors.Infrastructure;
@@ -190,6 +191,37 @@ public class SecurityConfigurationTests
             using var rejected = await client.PostAsync("/auth", null);
             Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task SecurityHeadersEnableHstsOnlyForHttpsAndAvoidSubdomainScope()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false)
+            .UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        { ["ReverseProxy:TrustedAddresses"] = "127.0.0.1" });
+
+        await using var app = builder.Build();
+        app.UseForwardedHeaders(TrustedProxy.FromConfiguration(builder.Configuration)!);
+        app.UseMiddleware<SecurityHeadersMiddleware>();
+        app.MapGet("/", () => Results.Ok());
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features
+            .Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+        using var httpResponse = await client.GetAsync("/");
+        Assert.False(httpResponse.Headers.Contains("Strict-Transport-Security"));
+
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        using var httpsResponse = await client.GetAsync("/");
+        Assert.Equal("max-age=63072000", httpsResponse.Headers
+            .GetValues("Strict-Transport-Security").Single());
+        Assert.False(httpsResponse.Headers.Contains("Server"));
+        Assert.False(httpsResponse.Headers.Contains("X-Powered-By"));
     }
 
     [Fact]
