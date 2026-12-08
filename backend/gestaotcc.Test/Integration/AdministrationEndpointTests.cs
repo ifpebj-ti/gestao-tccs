@@ -41,7 +41,7 @@ public class AdministrationEndpointTests : IAsyncLifetime
         await database.InitializeAsync();
         await using (var db = database.Context())
         {
-            DbInitializer.Initialize(db, new BcryptGateway());
+            DbInitializer.Initialize(db, new BcryptGateway(), seedDevelopmentUsers: true);
             adminId = (await db.Users.SingleAsync(u => u.Email == "dev-test@ifpe.edu.br")).Id;
             studentId = (await db.Users.SingleAsync(u => u.Email == "aluna@discente.ifpe.edu.br")).Id;
         }

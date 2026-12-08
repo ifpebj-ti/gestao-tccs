@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using gestaotcc.Infra.Database.PostgresSql;
+using gestaotcc.Infra.Gateways;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +46,12 @@ public class WebApiStartupTests
             await app.StartAsync();
             try
             {
+                await using (var fixtureDb = database.Context())
+                {
+                    Assert.Empty(await fixtureDb.Users.AsNoTracking().ToListAsync());
+                    DbInitializer.Initialize(fixtureDb, new BcryptGateway(), seedDevelopmentUsers: true);
+                }
+
                 var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
                 using var client = new HttpClient { BaseAddress = new Uri(addresses.Addresses.Single()) };
                 using var catalog = await client.GetAsync("/api/Campi/public/all");

@@ -4,6 +4,13 @@ O Release Please atualiza este arquivo nas PRs de release. As entradas históric
 
 ## [2.17.0](https://github.com/ifpebj-ti/gestao-tccs/compare/2.16.0...2.17.0) (2026-12-01)
 
+### Correções incorporadas na recuperação da publicação
+
+* Reforça a autenticação e a sessão, valida convites de cadastro e restringe consultas ao escopo do usuário.
+* Vincula a assinatura Gov.br ao PDF oficial e reforça a integridade dos documentos e das assinaturas.
+* Valida a abertura da avaliação da defesa, a evolução das propostas e as alterações de campus, curso e semestre.
+* Atualiza as dependências do frontend, do backend e da automação, incluindo `cross-spawn` e `minimatch`.
+* Atualiza os pacotes OpenSSL nas imagens de publicação e mantém o deploy na OCI como operação separada.
 
 ### Features
 

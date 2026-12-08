@@ -1,6 +1,7 @@
 using gestaotcc.Domain.Dtos.Email;
 using gestaotcc.Infra.Gateways;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Scriban;
 
 namespace gestaotcc.Test.Integration;
@@ -65,7 +66,7 @@ public class EmailGatewayTemplateTests
         var result = await CreateGateway().Send(message);
 
         Assert.Equal(500, result.ErrorDetails?.Status);
-        Assert.Contains("Template type UNKNOWN not found", result.Message);
+        Assert.Equal("Falha no envio do e-mail.", result.Message);
         Assert.Empty(message.EmailBody);
     }
 
@@ -93,6 +94,6 @@ public class EmailGatewayTemplateTests
             ["CORS_SETTINGS:URL_FRONT"] = frontendUrl
         }).Build();
 
-        return new EmailGateway(configuration);
+        return new EmailGateway(configuration, NullLogger<EmailGateway>.Instance);
     }
 }
