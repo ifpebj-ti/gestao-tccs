@@ -6,6 +6,7 @@ using gestaotcc.Domain.Dtos.Campi;
 using gestaotcc.Domain.Entities.Campi;
 using gestaotcc.Domain.Entities.CampiCourse;
 using gestaotcc.Domain.Entities.Course;
+using gestaotcc.Domain.Exceptions;
 using NSubstitute;
 
 namespace gestaotcc.Test.UseCases.Campi;
@@ -24,6 +25,8 @@ public class CampiUseCaseTests
     {
         _courseGateway.AtomicCatalogWrite(Arg.Any<Func<Task<ResultPattern<CampiEntity>>>>())
             .Returns(call => call.Arg<Func<Task<ResultPattern<CampiEntity>>>>()());
+        _courseGateway.AtomicCatalogWrite(Arg.Any<Func<Task<ResultPattern<bool>>>>())
+            .Returns(call => call.Arg<Func<Task<ResultPattern<bool>>>>()());
     }
 
     // ───────────── CreateCampiUseCase ─────────────
@@ -86,6 +89,21 @@ public class CampiUseCaseTests
         Assert.False(result.IsSuccess);
         Assert.Equal(409, result.ErrorDetails?.Status);
         await _courseGateway.DidNotReceive().DeleteCampi(Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task DeleteCampi_ShouldReturn409_WhenDependentAppearsDuringDelete()
+    {
+        var campi = new CampiEntity(1, "Campus Paulista", "Paulista", new List<CampiCourseEntity>());
+        _courseGateway.FindCampiForUpdate(1).Returns(Task.FromResult<CampiEntity?>(campi));
+        _courseGateway.DeleteCampi(1).Returns(Task.FromException(
+            new RecordHasDependentsException("Curso vinculado")));
+
+        var useCase = new DeleteCampiUseCase(_courseGateway, _loggerDelete);
+        var result = await useCase.Execute(1);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.ErrorDetails?.Status);
     }
 
     [Fact]

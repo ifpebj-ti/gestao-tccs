@@ -12,10 +12,12 @@ public class CampiCourseConfiguration : IEntityTypeConfiguration<CampiCourseEnti
         
         builder.HasOne(x => x.Course)
             .WithMany(x => x.CampiCourses)
-            .HasForeignKey(x => x.CourseId);
+            .HasForeignKey(x => x.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
         
         builder.HasOne(x => x.Campi)
             .WithMany(x => x.CampiCourses)
-            .HasForeignKey(x => x.CampiId);
+            .HasForeignKey(x => x.CampiId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

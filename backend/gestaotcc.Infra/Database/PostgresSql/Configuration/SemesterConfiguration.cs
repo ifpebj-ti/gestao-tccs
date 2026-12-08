@@ -18,6 +18,6 @@ public class SemesterConfiguration : IEntityTypeConfiguration<SemesterEntity>
         builder.HasMany(x => x.Tccs)
             .WithOne(t => t.Semester)
             .HasForeignKey(t => t.SemesterId)
-            .OnDelete(DeleteBehavior.SetNull); // Se deletar o semestre, não apaga o TCC, apenas deixa nulo
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

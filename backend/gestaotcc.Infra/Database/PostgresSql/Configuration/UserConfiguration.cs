@@ -73,6 +73,7 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
         builder.HasOne(x => x.CampiCourse)
             .WithMany(x => x.Users)
             .HasForeignKey(x => x.CampiCourseId)
-            .IsRequired(false);
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
