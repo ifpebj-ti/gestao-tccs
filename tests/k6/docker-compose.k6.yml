@@ -1,0 +1,138 @@
+name: gradus-k6-test
+
+x-backend-environment: &backend-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  ASPNETCORE_URLS: http://+:8080
+  Prometheus__AllowAnonymousScrape: "true"
+  ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=gestaotcc_k6;Username=k6_test;Password=k6_test_only_password
+  JWT_SETTINGS__TOKEN_KEY: local-k6-only-signing-key-not-for-any-real-environment-2026
+  JWT_SETTINGS__ACCESSTOKEN_EXPIRATION_TIME: "8"
+  DevelopmentSeed__Enabled: "true"
+  DevelopmentSeed__AdditionalAdminUsers: "10"
+  COMBINATION_STRING_FOR_ACCESSCODE: 0123456789abcdef0123456789abcdef
+  MailSettings__Host: mailpit
+  MailSettings__Port: "1025"
+  MailSettings__Name: GradusFlow K6 Test
+  MailSettings__EmailId: k6-test@localhost
+  MailSettings__UserName: k6-test@localhost
+  MailSettings__Password: k6-test-only-password
+  # The k6 scenarios below only exercise read endpoints; no S3 calls are made.
+  STORAGE_SETTINGS__ENDPOINT: http://storage-unused.invalid:9000
+  STORAGE_SETTINGS__ACCESS_KEY: k6_test_access
+  STORAGE_SETTINGS__SECRET_KEY: k6_test_only_storage_secret
+  STORAGE_SETTINGS__BUCKET_NAME: gradus-k6-test
+  CORS_SETTINGS__URL_FRONT: http://localhost:3000
+  URL_TEMPO: http://tempo:4318/v1/traces
+  URL_LOKI: http://loki:3100
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: k6_test
+      POSTGRES_PASSWORD: k6_test_only_password
+      POSTGRES_DB: gestaotcc_k6
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U k6_test -d gestaotcc_k6"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [test-backend]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    networks: [test-backend]
+
+  loki:
+    image: grafana/loki:3.7.10
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    networks: [test-observability]
+
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_test_data:/var/tempo
+    networks: [test-observability]
+
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    ports:
+      - "127.0.0.1:18080:8080"
+    networks: [test-backend, test-observability]
+
+  migrate:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    command: ["--migrate-and-seed"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [test-backend]
+    profiles: [tools]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=3d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_test_data:/prometheus
+    ports:
+      - "127.0.0.1:19090:9090"
+    networks: [test-observability]
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: k6_test_only_grafana_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_test_data:/var/lib/grafana
+      - ./observability/grafana-provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:13001:3000"
+    depends_on: [prometheus, loki, tempo]
+    networks: [test-observability]
+
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: [tools]
+    entrypoint: ["k6"]
+    environment:
+      BASE_URL: http://backend:8080
+      AUTH_EMAIL: dev-test@ifpe.edu.br
+      AUTH_PASSWORD: Senha@123
+      K6_USER_COUNT: "10"
+    volumes:
+      - ./:/scripts:ro
+    networks: [test-backend]
+
+volumes:
+  postgres_test_data:
+  tempo_test_data:
+  prometheus_test_data:
+  grafana_test_data:
+
+networks:
+  test-backend:
+  test-observability:
