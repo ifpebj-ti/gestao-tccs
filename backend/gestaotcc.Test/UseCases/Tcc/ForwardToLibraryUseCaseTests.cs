@@ -29,7 +29,7 @@ public class ForwardToLibraryUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldReturnBadRequest_WhenParametersInvalid()
+    public async Task Execute_ShouldReturnNotFound_WhenTccIdDoesNotExist()
     {
         _userGateway.FindById(1).Returns(new UserEntity
         {
@@ -40,7 +40,8 @@ public class ForwardToLibraryUseCaseTests
 
         var result = await _useCase.Execute(0, 1);
         Assert.False(result.IsSuccess);
-        Assert.Equal(400, result.ErrorDetails?.Status);
+        Assert.Equal(404, result.ErrorDetails?.Status);
+        await _tccGateway.Received(1).FindTccById(0);
 
         var result2 = await _useCase.Execute(1, 0);
         Assert.False(result2.IsSuccess);
@@ -48,7 +49,7 @@ public class ForwardToLibraryUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldAuthenticateCoordinatorBeforeValidatingTccId()
+    public async Task Execute_ShouldAuthenticateCoordinatorBeforeLookingUpTcc()
     {
         _userGateway.FindById(10).Returns((UserEntity?)null);
 

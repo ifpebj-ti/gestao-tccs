@@ -51,7 +51,7 @@ public class AdvisorReviewControllerTests
     [InlineData("missing-claim", typeof(UnauthorizedResult))]
     [InlineData("invalid-claim", typeof(UnauthorizedResult))]
     [InlineData("invalid-reviewer", typeof(BadRequestObjectResult))]
-    [InlineData("invalid-project", typeof(BadRequestObjectResult))]
+    [InlineData("invalid-project", typeof(NotFoundObjectResult))]
     [InlineData("unknown-reviewer", typeof(UnauthorizedResult))]
     [InlineData("inactive-reviewer", typeof(UnauthorizedResult))]
     [InlineData("wrong-role", typeof(ForbidResult))]
