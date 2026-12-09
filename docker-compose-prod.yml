@@ -16,10 +16,10 @@ x-backend-environment: &backend-environment
   - MailSettings__UserName=${MAILSETTINGS_USERNAME}
   - MailSettings__Password=${MAILSETTINGS_PASSWORD}
   - COMBINATION_STRING_FOR_ACCESSCODE=${COMBINATION_STRING_FOR_ACCESSCODE}
-  - STORAGE_SETTINGS__ENDPOINT=${STORAGE_ENDPOINT}
-  - STORAGE_SETTINGS__ACCESS_KEY=${STORAGE_ACCESS_KEY}
-  - STORAGE_SETTINGS__SECRET_KEY=${STORAGE_SECRET_KEY}
-  - STORAGE_SETTINGS__BUCKET_NAME=${STORAGE_BUCKET_NAME}
+  - STORAGE_SETTINGS__ENDPOINT=${STORAGE_ENDPOINT:?Set the Garage S3 endpoint in STORAGE_ENDPOINT}
+  - STORAGE_SETTINGS__ACCESS_KEY=${STORAGE_ACCESS_KEY:?Set the Garage key ID in STORAGE_ACCESS_KEY}
+  - STORAGE_SETTINGS__SECRET_KEY=${STORAGE_SECRET_KEY:?Set the Garage key secret in STORAGE_SECRET_KEY}
+  - STORAGE_SETTINGS__BUCKET_NAME=${STORAGE_BUCKET_NAME:?Set the Garage bucket in STORAGE_BUCKET_NAME}
   - CORS_SETTINGS__URL_FRONT=${CORS_SETTINGS_URL_FRONT}
   - GoogleAuth__ClientId=${GOOGLE_CLIENT_ID}
   - GoogleAuth__ClientSecret=${GOOGLE_CLIENT_SECRET}
@@ -46,6 +46,8 @@ services:
   backend:
     image: ghcr.io/ifpebj-ti/gestaotccs-backend:${APP_VERSION:-latest}
     container_name: gestao-backend
+    ports:
+      - "${PORT_MACHINE_BACKEND:?Set PORT_MACHINE_BACKEND as 127.0.0.1:8080}:8080"
     environment: *backend-environment
     restart: unless-stopped
     networks:
@@ -62,6 +64,8 @@ services:
   frontend:
     image: ghcr.io/ifpebj-ti/gestaotccs-frontend:${APP_VERSION:-latest}
     container_name: gestao-frontend
+    ports:
+      - "${PORT_MACHINE_FRONTEND:?Set PORT_MACHINE_FRONTEND as 127.0.0.1:3000}:3000"
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
     restart: unless-stopped
@@ -81,7 +85,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:${PORT_MACHINE_POSTGRES}:5432"
+      - "${PORT_MACHINE_POSTGRES:?Set PORT_MACHINE_POSTGRES as 127.0.0.1:5432}:5432"
     restart: unless-stopped
     networks:
       - back_net

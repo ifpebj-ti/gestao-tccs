@@ -48,13 +48,29 @@ jobs:
       - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - name: Validate workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -shellcheck= .github/workflows/*.yml
-      - name: Verify the production frontend and API are not published directly
+      - name: Verify production ports are restricted to loopback
         shell: bash
         env:
           TRUSTED_API_PROXIES: 192.0.2.10
+          STORAGE_ENDPOINT: http://garage:3900
+          STORAGE_ACCESS_KEY: validation-key
+          STORAGE_SECRET_KEY: validation-secret
+          STORAGE_BUCKET_NAME: validation-bucket
         run: |
           docker compose --env-file .env.example -f docker-compose-prod.yml config --format json |
-            jq -e '[.services.frontend.ports, .services.backend.ports] | all(. == null or . == [])'
+            jq -e '
+              [
+                (.services.frontend.ports | length == 1),
+                (.services.frontend.ports[0].host_ip == "127.0.0.1"),
+                (.services.frontend.ports[0].published == "3000"),
+                (.services.backend.ports | length == 1),
+                (.services.backend.ports[0].host_ip == "127.0.0.1"),
+                (.services.backend.ports[0].published == "8080"),
+                (.services.postgres.ports | length == 1),
+                (.services.postgres.ports[0].host_ip == "127.0.0.1"),
+                (.services.postgres.ports[0].published == "5432")
+              ] | all
+            '
       - name: Validate security shell scripts
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.10.0 scripts/dast.sh scripts/install-security-tools.sh scripts/install-opengrep.sh
   backend-ci:
