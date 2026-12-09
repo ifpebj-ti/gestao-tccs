@@ -9,8 +9,8 @@
 ![Open PRs](https://img.shields.io/github/issues-pr/ifpebj-ti/gestao-tccs)
 ![Forks](https://img.shields.io/github/forks/ifpebj-ti/gestao-tccs)
 ![Stars](https://img.shields.io/github/stars/ifpebj-ti/gestao-tccs)
-![Coverage lines](https://img.shields.io/badge/coverage--lines-pendente-lightgrey) <!-- COVERAGE_LINES_BADGE -->
-![Coverage branches](https://img.shields.io/badge/coverage--branches-pendente-lightgrey) <!-- COVERAGE_BRANCHES_BADGE -->
+![Coverage lines](https://img.shields.io/badge/coverage--lines-96%25-blue) <!-- COVERAGE_LINES_BADGE -->
+![Coverage branches](https://img.shields.io/badge/coverage--branches-77%25-blue) <!-- COVERAGE_BRANCHES_BADGE -->
 
 # Sistema de Gestão de TCCs
 
