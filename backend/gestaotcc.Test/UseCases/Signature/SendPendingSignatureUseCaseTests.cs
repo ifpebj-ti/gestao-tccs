@@ -8,6 +8,7 @@ using gestaotcc.Domain.Entities.DocumentType;
 using gestaotcc.Domain.Entities.Profile;
 using gestaotcc.Domain.Entities.Signature;
 using gestaotcc.Domain.Entities.Tcc;
+using gestaotcc.Domain.Entities.TccAdvisorChange;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Entities.UserTcc;
 using gestaotcc.Domain.Enums;
@@ -270,5 +271,125 @@ public class SendPendingSignatureUseCaseTests
             dto.Recipient == advisorUser.Email &&
             ((List<SendPendingSignatureDetailsDTO>)dto.Variables["details"]!).Count == 2
         ));
+    }
+
+    [Fact]
+    public async Task Execute_ShouldSkipTccsWithUnknownSteps()
+    {
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = "UNKNOWN_STEP"
+        };
+        _tccGateway.FindAllTccByFilter(Arg.Any<TccFilterDTO>(), Arg.Any<long>())
+            .Returns(new List<TccEntity> { tcc });
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity>());
+
+        var result = await _useCase.Execute(1);
+
+        Assert.True(result.IsSuccess);
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task Execute_ShouldNotifyForAdvisorChangeDocumentOnlyWhileChangeIsPending(
+        bool hasPendingChange,
+        int expectedNotifications)
+    {
+        var profile = new ProfileEntity { Id = 1, Role = RoleType.ADVISOR.ToString() };
+        var user = new UserEntity { Id = 1, Name = "Advisor", Email = "advisor@email.com" };
+        var userTcc = new UserTccEntity { User = user, UserId = user.Id, Profile = profile };
+        var docType = new DocumentTypeEntity
+        {
+            Id = 10,
+            Name = "ANEXO V - Mudança de Orientador",
+            SignatureOrder = 3,
+            MethodSignature = MethoSignatureType.ONLY_DOCS.ToString(),
+            Profiles = new List<ProfileEntity> { profile }
+        };
+        var document = new DocumentEntity
+        {
+            Id = 101,
+            DocumentType = docType,
+            DocumentTypeId = docType.Id,
+            FileName = "anexo-v.pdf",
+            User = user,
+            UserId = user.Id,
+            Signatures = new List<SignatureEntity>()
+        };
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            Title = "TCC Teste",
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = StepTccType.DEVELOPMENT_AND_MONITORING.ToString(),
+            UserTccs = new List<UserTccEntity> { userTcc },
+            Documents = new List<DocumentEntity> { document },
+            AdvisorChanges = hasPendingChange
+                ? new List<TccAdvisorChangeEntity>
+                {
+                    new() { Status = "PENDING_SIGNATURES", DocumentId = document.Id }
+                }
+                : new List<TccAdvisorChangeEntity>()
+        };
+        _tccGateway.FindAllTccByFilter(Arg.Any<TccFilterDTO>(), Arg.Any<long>())
+            .Returns(new List<TccEntity> { tcc });
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult(true));
+
+        var result = await _useCase.Execute(1);
+
+        Assert.True(result.IsSuccess);
+        await _emailGateway.Received(expectedNotifications)
+            .Send(Arg.Any<SendEmailDTO>());
+    }
+
+    [Fact]
+    public async Task Execute_ShouldNotifyAtDefenseStep_WhenAllBankingMembersHaveGrades()
+    {
+        var profile = new ProfileEntity { Id = 1, Role = RoleType.ADVISOR.ToString() };
+        var user = new UserEntity { Id = 1, Name = "Advisor", Email = "advisor@email.com" };
+        var userTcc = new UserTccEntity { User = user, Profile = profile };
+        var docType = new DocumentTypeEntity
+        {
+            Id = 15,
+            Name = "Ata de Defesa",
+            SignatureOrder = 5,
+            MethodSignature = MethoSignatureType.ONLY_DOCS.ToString(),
+            Profiles = new List<ProfileEntity> { profile }
+        };
+        var document = new DocumentEntity
+        {
+            Id = 105,
+            DocumentType = docType,
+            DocumentTypeId = docType.Id,
+            FileName = "ata.pdf",
+            Signatures = new List<SignatureEntity>()
+        };
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            Title = "TCC Defesa",
+            Status = StatusTccType.IN_PROGRESS.ToString(),
+            Step = StepTccType.PRESENTATION_AND_EVALUATION.ToString(),
+            UserTccs = new List<UserTccEntity> { userTcc },
+            Documents = new List<DocumentEntity> { document },
+            BankingMembers = new List<gestaotcc.Domain.Entities.TccBankingMember.TccBankingMemberEntity>
+            {
+                new("Membro 1", "m1@test.com", "Examinador", "tok1", 1) { Grade = 8 }
+            }
+        };
+        _tccGateway.FindAllTccByFilter(Arg.Any<TccFilterDTO>(), Arg.Any<long>())
+            .Returns(new List<TccEntity> { tcc });
+        _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult(true));
+
+        var result = await _useCase.Execute(1);
+
+        Assert.True(result.IsSuccess);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(dto => dto.Recipient == user.Email));
     }
 }
