@@ -52,8 +52,8 @@ else
     -e STORAGE_SETTINGS__BUCKET_NAME=validation-only \
     -e URL_LOKI=http://127.0.0.1:3100 -e URL_TEMPO=http://127.0.0.1:4318 "$image" >/dev/null
   for ((attempt=1; attempt<=90; attempt++)); do
-    if docker exec "$name" wget -q -O /dev/null http://127.0.0.1:8080/metrics; then
-      echo "PASS: backend $platform migrations, seed, Hangfire and HTTP metrics"
+    if docker exec "$name" sh -c 'wget -S -O /dev/null http://127.0.0.1:8080/api/Auth/session 2>&1 | grep -q "HTTP/1.1 401"'; then
+      echo "PASS: backend $platform migrations, seed, Hangfire and anonymous API response (401)"
       exit 0
     fi
     sleep 2
