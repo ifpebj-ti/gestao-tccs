@@ -13,11 +13,10 @@ public class ApproveAdvisorChangeUseCase(
 {
     public async Task<ResultPattern<bool>> Execute(long tccId, long coordinatorId)
     {
-        if (tccId <= 0 || coordinatorId <= 0) return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
+        if (coordinatorId <= 0) return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
         var coordinator = await userGateway.FindById(coordinatorId);
         if (coordinator == null || coordinator.Status != "ACTIVE") return ResultPattern<bool>.FailureResult("Usuário não autorizado ou inativo.", 401);
         if (!coordinator.Profile.Any(p => p.Role == "COORDINATOR")) return ResultPattern<bool>.FailureResult("Apenas a Coordenação pode homologar a substituição.", 403);
-
         var tcc = await tccGateway.FindTccById(tccId);
         if (tcc == null) return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);
         var courseIds = tcc.UserTccs.Where(x => x.Profile.Role == "STUDENT").Select(x => x.User.CampiCourseId).Distinct().ToList();
@@ -25,6 +24,9 @@ public class ApproveAdvisorChangeUseCase(
 
         var change = (await tccGateway.FindPendingAdvisorChange(tccId));
         if (change == null || change.Status != "PENDING_COORDINATION") return ResultPattern<bool>.FailureResult("Não há solicitação aguardando homologação.", 409);
+        if (TccApprovalPolicy.IsAuthor(tcc, coordinatorId) || change.RequesterUserId == coordinatorId ||
+            change.CurrentAdvisorId == coordinatorId || change.SuggestedAdvisorId == coordinatorId)
+            return ResultPattern<bool>.FailureResult("A pessoa autora ou diretamente envolvida não pode homologar esta solicitação.", 403);
         if (!change.SuggestedAdvisorId.HasValue) return ResultPattern<bool>.FailureResult("A solicitação não informa o novo orientador.", 409);
         var replacement = await userGateway.FindById(change.SuggestedAdvisorId.Value);
         if (replacement == null || replacement.Status != "ACTIVE" || !replacement.Profile.Any(p => p.Role == "ADVISOR"))
@@ -79,17 +81,21 @@ public class RejectAdvisorChangeUseCase(
 {
     public async Task<ResultPattern<bool>> Execute(long tccId, long coordinatorId, RejectAdvisorChangeDTO dto)
     {
-        if (tccId <= 0 || coordinatorId <= 0 || string.IsNullOrWhiteSpace(dto?.ReviewNotes) || dto.ReviewNotes.Trim().Length > 2000)
-            return ResultPattern<bool>.FailureResult("Informe um parecer de recusa com até 2000 caracteres.", 400);
+        if (coordinatorId <= 0) return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
         var coordinator = await userGateway.FindById(coordinatorId);
         if (coordinator == null || coordinator.Status != "ACTIVE") return ResultPattern<bool>.FailureResult("Usuário não autorizado ou inativo.", 401);
         if (!coordinator.Profile.Any(p => p.Role == "COORDINATOR")) return ResultPattern<bool>.FailureResult("Apenas a Coordenação pode recusar a substituição.", 403);
+        if (string.IsNullOrWhiteSpace(dto?.ReviewNotes) || dto.ReviewNotes.Trim().Length > 2000)
+            return ResultPattern<bool>.FailureResult("Informe um parecer de recusa com até 2000 caracteres.", 400);
         var tcc = await tccGateway.FindTccById(tccId);
         if (tcc == null) return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);
         var courseIds = tcc.UserTccs.Where(x => x.Profile.Role == "STUDENT").Select(x => x.User.CampiCourseId).Distinct().ToList();
         if (!coordinator.CampiCourseId.HasValue || !courseIds.Contains(coordinator.CampiCourseId)) return ResultPattern<bool>.FailureResult("Acesso não autorizado para o curso deste TCC.", 403);
         var change = await tccGateway.FindPendingAdvisorChange(tccId);
         if (change == null || change.Status != "PENDING_COORDINATION") return ResultPattern<bool>.FailureResult("Não há solicitação aguardando homologação.", 409);
+        if (TccApprovalPolicy.IsAuthor(tcc, coordinatorId) || change.RequesterUserId == coordinatorId ||
+            change.CurrentAdvisorId == coordinatorId || change.SuggestedAdvisorId == coordinatorId)
+            return ResultPattern<bool>.FailureResult("A pessoa autora ou diretamente envolvida não pode revisar esta solicitação.", 403);
         change.Status = "REJECTED";
         change.ReviewNotes = dto.ReviewNotes.Trim();
         change.ReviewedAt = DateTime.UtcNow;

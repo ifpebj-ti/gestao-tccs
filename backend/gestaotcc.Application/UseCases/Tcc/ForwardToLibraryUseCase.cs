@@ -27,7 +27,7 @@ public class ForwardToLibraryUseCase
 
     public async Task<ResultPattern<bool>> Execute(long tccId, long coordinatorUserId)
     {
-        if (tccId <= 0 || coordinatorUserId <= 0)
+        if (coordinatorUserId <= 0)
             return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
 
         var user = await _userGateway.FindById(coordinatorUserId);
@@ -42,6 +42,10 @@ public class ForwardToLibraryUseCase
         var tcc = await _tccGateway.FindTccById(tccId);
         if (tcc == null)
             return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);
+
+        if (TccApprovalPolicy.IsAuthor(tcc, coordinatorUserId) ||
+            tcc.UserTccs.Any(link => link.UserId == coordinatorUserId && link.Profile.Role == "ADVISOR"))
+            return ResultPattern<bool>.FailureResult("A pessoa autora ou orientadora não pode encaminhar o próprio trabalho.", 403);
 
         if (!roles.Contains("ADMIN") && user.CampiCourseId.HasValue && user.CampiCourseId.Value > 0)
         {

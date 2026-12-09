@@ -84,19 +84,21 @@ O opt-in manual `deploy` de `production.yml` usa a última release publicada e v
 
 ### Proxy, hosts e portas administrativas
 
-Configure `TRUSTED_API_PROXIES` com os IPs exatos dos proxies que fazem a última conexão com a API, separados por `;`. Reserve endereços estáveis para esses proxies e confirme os endereços no ambiente antes de aplicar o Compose. Quando a lista está vazia, o Kestrel usa o endereço da conexão direta. O recurso aceita apenas um salto e encaminha endereço e protocolo, sem substituir o `Host`.
+Configure `TRUSTED_API_PROXIES` com os IPs exatos dos proxies que fazem a última conexão com a API, separados por `;`. Reserve endereços estáveis para esses proxies e confirme os endereços no ambiente antes de aplicar o Compose. O Compose de produção recusa iniciar se essa variável estiver ausente ou vazia. A API aceita `X-Forwarded-For` e `X-Forwarded-Proto` somente quando a conexão imediata vem de um IP listado; o limite de requisições usa o IP resultante dessa validação. O recurso aceita apenas um salto e não substitui o `Host`.
 
 Em produção, `NEXT_PUBLIC_API_URL` fornece o host público para a filtragem da API. Use `ALLOWED_API_HOSTS` para listar explicitamente outros hosts legítimos, como domínios internos de monitoração. Após configurar o proxy, verifique o HTTPS, o login Google e o rate limit com duas origens autorizadas. As interfaces administrativas são acessíveis pela rede interna ou via túnel SSH. As portas públicas 80 e 443 continuam no proxy.
 
 O Compose de produção não publica as portas do frontend e da API no host. Antes de atualizar a stack na OCI, confirme que o Nginx Proxy Manager está na rede Docker compartilhada `management-net` e usa `frontend:3000` para `/` e `backend:8080` somente para `/api/`, preservando o prefixo. Não aponte o proxy para as portas antigas da VM. O Prometheus deve usar `backend:8080` pela `observability-net`; inclua `backend` se usar uma lista explícita de hosts na API. Não publique rotas de métricas, Swagger, Hangfire ou saúde no proxy.
 
-### Cabeçalhos no frontend e na borda
+### Cabeçalhos no frontend, na API e na borda
 
-O Next compilado envia HSTS com `max-age=63072000` e não envia `X-Powered-By`. O CI verifica os cabeçalhos na página de login, em um redirecionamento e em uma resposta 404. A verificação também cobre a CSP com `default-src`, `script-src` e nonces diferentes por resposta, conferindo a correspondência com os scripts no HTML.
+O frontend emite HSTS com `max-age=63072000`, remove `X-Powered-By` e produz CSP por resposta com nonce aleatório. A API usa o mesmo HSTS somente quando o esquema efetivo é HTTPS, determinado após validar `X-Forwarded-Proto` de um proxy confiável; a política não inclui subdomínios. Kestrel não envia o cabeçalho `Server`. A CSP da API é restritiva e a CSP do Swagger só permite inline scripts em Development.
 
-Na OCI, mantenha o redirecionamento HTTP para HTTPS e configure a borda para emitir exatamente um HSTS nas respostas HTTPS, inclusive nas respostas de erro geradas pelo próprio proxy. Se o proxy passar a emitir o cabeçalho para todo o host, suprima o cabeçalho equivalente dos serviços upstream para evitar duplicação. O navegador não aplica HSTS recebido por HTTP. Não habilite `includeSubDomains` ou preload sem verificar antes o HTTPS em todos os subdomínios e aprovar a mudança com a equipe.
+A CSP do frontend deve continuar sendo gerada pelo Next: a política contém o nonce correspondente aos scripts inline daquela resposta. Não configure uma CSP estática geral na borda, pois políticas CSP simultâneas são cumulativas e uma política sem o nonce pode bloquear scripts legítimos. Para páginas de erro geradas pelo próprio proxy, use uma política separada e restritiva aplicada somente a essas respostas.
 
-No proxy ativo, confira se `server_tokens off` vale para as respostas públicas e mantenha o runtime atualizado. Registre a versão e os digests implantados, além de exemplos de respostas HTTPS do frontend e da API. O build e os testes locais não comprovam a configuração ativa do proxy nem o runtime que está na OCI.
+O Compose versionado não administra o Nginx Proxy Manager da OCI. Na configuração ativa do proxy, mantenha o redirecionamento HTTP para HTTPS; configure a borda para não divulgar a versão do Nginx (`server_tokens off`); e confira se ela não acrescenta `X-Powered-By` nem uma segunda CSP. O HSTS dos serviços já usa a mesma política; se a borda também o emitir, remova o HSTS dos upstreams ou configure o proxy para não duplicá-lo. A validação do CI cobre respostas do Next (200, redirecionamento e 404), não as respostas de erro nem os cabeçalhos que o Nginx Proxy Manager acrescenta na OCI.
+
+Não habilite `includeSubDomains` nem preload até confirmar HTTPS válido em todos os subdomínios cobertos e aprovar a mudança com a equipe. O navegador ignora HSTS recebido por HTTP. Após configurar o proxy, valide por HTTPS as respostas do frontend, API e erros gerados na borda, confira que há exatamente um HSTS e registre a versão e os digests implantados. O build e os testes locais não comprovam a configuração ativa do proxy nem o runtime que está na OCI.
 
 ### Sessão do navegador
 

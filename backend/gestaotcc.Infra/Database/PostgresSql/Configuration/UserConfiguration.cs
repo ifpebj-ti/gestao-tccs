@@ -37,6 +37,10 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
             .HasMaxLength(255)
             .IsRequired();
 
+        builder.Property(x => x.BearerTokenVersion)
+            .HasDefaultValue(0)
+            .IsRequired();
+
         builder.Property(x => x.Status)
             .HasMaxLength(15)
             .IsRequired();
@@ -73,6 +77,7 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
         builder.HasOne(x => x.CampiCourse)
             .WithMany(x => x.Users)
             .HasForeignKey(x => x.CampiCourseId)
-            .IsRequired(false);
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -1,5 +1,6 @@
 using gestaotcc.Application.Gateways;
 using gestaotcc.Domain.Entities.Semester;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Domain.Errors;
 
 namespace gestaotcc.Application.UseCases.Semester;
@@ -23,7 +24,16 @@ public class DeleteSemesterUseCase(ISemesterGateway semesterGateway, IAppLoggerG
                 "Não é possível excluir o semestre pois existem TCCs vinculados a ele.", 409);
         }
 
-        await semesterGateway.Delete(id);
+        try
+        {
+            await semesterGateway.Delete(id);
+        }
+        catch (RecordHasDependentsException)
+        {
+            logger.LogWarning("Exclusão de semestre {SemesterId} bloqueada por vínculo concorrente.", id);
+            return ResultPattern<bool>.FailureResult(
+                "Não é possível excluir o semestre pois existem TCCs vinculados a ele.", 409);
+        }
 
         logger.LogInformation("Semestre excluído com sucesso");
         return ResultPattern<bool>.SuccessResult(true);

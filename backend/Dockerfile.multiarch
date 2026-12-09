@@ -11,10 +11,11 @@ RUN case "$TARGETARCH" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) exit 1 ;; e
     dotnet publish gestaotcc.WebApi/gestaotcc.WebApi.csproj --configuration Release \
     --runtime "linux-musl-$arch" --self-contained false --output /app/out \
     -m:1 -p:UseSharedCompilation=false --configfile NuGet.Public.config
+RUN rm -rf /app/out/publicado
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
-RUN apk upgrade --no-cache libcrypto3 libssl3
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 COPY --from=validation /app/out .
 COPY gestaotcc.WebApi/Templates ./Templates
 USER app

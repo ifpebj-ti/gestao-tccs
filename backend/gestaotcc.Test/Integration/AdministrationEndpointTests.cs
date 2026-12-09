@@ -41,7 +41,7 @@ public class AdministrationEndpointTests : IAsyncLifetime
         await database.InitializeAsync();
         await using (var db = database.Context())
         {
-            DbInitializer.Initialize(db, new BcryptGateway());
+            DbInitializer.Initialize(db, new BcryptGateway(), seedDevelopmentUsers: true);
             adminId = (await db.Users.SingleAsync(u => u.Email == "dev-test@ifpe.edu.br")).Id;
             studentId = (await db.Users.SingleAsync(u => u.Email == "aluna@discente.ifpe.edu.br")).Id;
         }
@@ -696,6 +696,8 @@ public class AdministrationEndpointTests : IAsyncLifetime
     [ProposalPostgresFact]
     public async Task OpenApiIncludesAdministrativeAndProposalRoutesAndBearerAuthentication()
     {
+        _ = app.Services.GetRequiredService<Swashbuckle.AspNetCore.Swagger.ISwaggerProvider>()
+            .GetSwagger("v1");
         var document = await Json(await client.GetAsync("/swagger/v1/swagger.json"));
         Assert.True(document.GetProperty("paths").TryGetProperty("/api/Tcc/proposal", out _));
         Assert.True(document.GetProperty("paths").TryGetProperty("/api/User", out _));

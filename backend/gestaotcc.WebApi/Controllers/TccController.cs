@@ -1,4 +1,5 @@
 using FluentValidation;
+using RangeAttribute = System.ComponentModel.DataAnnotations.RangeAttribute;
 using gestaotcc.Application.UseCases.Tcc;
 using gestaotcc.Domain.Dtos.Tcc;
 using gestaotcc.WebApi.InputModel;
@@ -690,7 +691,7 @@ public class TccController : ControllerBase
     [HttpPost("{tccId}/upload-file")]
     [RequestSizeLimit(gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
-    public async Task<ActionResult<MessageSuccessResponseModel>> UploadTccFile([FromRoute] long tccId, [FromForm] IFormFile file,
+    public async Task<ActionResult<MessageSuccessResponseModel>> UploadTccFile([FromRoute] long tccId, IFormFile file,
         [FromServices] UploadTccFileUseCase uploadTccFileUseCase)
     {
         if (file == null || file.Length == 0)
@@ -721,7 +722,7 @@ public class TccController : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = gestaotcc.Application.Helpers.PdfUploadPolicy.MaxRequestBytes)]
     public async Task<ActionResult<MessageSuccessResponseModel>> UploadFinalTccFile(
         [FromRoute] long tccId, 
-        [FromForm] IFormFile file,
+        IFormFile file,
         [FromServices] UploadFinalTccFileUseCase uploadFinalTccFileUseCase)
     {
         var userIdClaim = User.FindFirst("userId")?.Value;
@@ -754,7 +755,7 @@ public class TccController : ControllerBase
     [Authorize(Roles = "ADMIN, COORDINATOR, SUPERVISOR")]
     [HttpPatch("{tccId}/confirm-hardcover")]
     public async Task<ActionResult<MessageSuccessResponseModel>> ConfirmHardCover(
-        [FromRoute] long tccId,
+        [FromRoute, Range(1, long.MaxValue)] long tccId,
         [FromServices] ConfirmHardCoverUseCase confirmHardCoverUseCase)
     {
         var userIdClaim = User.FindFirst("userId")?.Value;
@@ -999,7 +1000,7 @@ public class TccController : ControllerBase
 
     [Authorize(Roles = "COORDINATOR")]
     [HttpPatch("{id}/advisor-change/approve")]
-    public async Task<IActionResult> ApproveAdvisorChange([FromRoute] long id,
+    public async Task<IActionResult> ApproveAdvisorChange([FromRoute, Range(1, long.MaxValue)] long id,
         [FromServices] ApproveAdvisorChangeUseCase useCase)
     {
         if (!long.TryParse(User.FindFirst("userId")?.Value, out var userId)) return Unauthorized();
@@ -1015,7 +1016,7 @@ public class TccController : ControllerBase
 
     [Authorize(Roles = "COORDINATOR")]
     [HttpPatch("{id}/advisor-change/reject")]
-    public async Task<IActionResult> RejectAdvisorChange([FromRoute] long id, [FromBody] RejectAdvisorChangeDTO dto,
+    public async Task<IActionResult> RejectAdvisorChange([FromRoute, Range(1, long.MaxValue)] long id, [FromBody] RejectAdvisorChangeDTO dto,
         [FromServices] RejectAdvisorChangeUseCase useCase)
     {
         if (!long.TryParse(User.FindFirst("userId")?.Value, out var userId)) return Unauthorized();
@@ -1036,7 +1037,7 @@ public class TccController : ControllerBase
     [Authorize(Roles = "COORDINATOR, SUPERVISOR")]
     [HttpPatch("{tccId}/forward-library")]
     public async Task<ActionResult<MessageSuccessResponseModel>> ForwardToLibrary(
-        [FromRoute] long tccId,
+        [FromRoute, Range(1, long.MaxValue)] long tccId,
         [FromServices] ForwardToLibraryUseCase forwardToLibraryUseCase)
     {
         var userIdClaim = User.FindFirst("userId")?.Value;

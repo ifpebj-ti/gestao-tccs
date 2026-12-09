@@ -78,4 +78,49 @@ public class ReviewAdvisorChangeUseCasesTests
             new[] { "aluno@example.org", "orientador@example.org" }.Contains(message.Recipient)));
         await tccGateway.Received(1).UpdateAdvisorChange(change);
     }
+
+    [Fact]
+    public async Task Approve_rejectsCoordinatorWhoRequestedTheChangeAsAnAuthor()
+    {
+        var tccGateway = Substitute.For<ITccGateway>();
+        var users = Substitute.For<IUserGateway>();
+        var useCase = new ApproveAdvisorChangeUseCase(tccGateway, users,
+            Substitute.For<IEmailGateway>(), Substitute.For<IAppLoggerGateway<ApproveAdvisorChangeUseCase>>());
+        var coordinatorAuthor = new UserEntity
+        {
+            Id = 10,
+            Status = "ACTIVE",
+            CampiCourseId = 7,
+            Profile = [new ProfileEntity { Role = "COORDINATOR" }, new ProfileEntity { Role = "STUDENT" }]
+        };
+        var student = new UserEntity { Id = 20, CampiCourseId = 7, Profile = [new ProfileEntity { Role = "STUDENT" }] };
+        var tcc = new TccEntity
+        {
+            Id = 1,
+            UserTccs =
+            [
+                new UserTccEntity { UserId = 10, User = coordinatorAuthor, Profile = new ProfileEntity { Role = "STUDENT" } },
+                new UserTccEntity { UserId = 20, User = student, Profile = new ProfileEntity { Role = "STUDENT" } }
+            ]
+        };
+        var change = new TccAdvisorChangeEntity
+        {
+            Id = 50,
+            TccId = 1,
+            Status = "PENDING_COORDINATION",
+            RequesterUserId = 10,
+            CurrentAdvisorId = 30,
+            SuggestedAdvisorId = 40
+        };
+        users.FindById(10).Returns(coordinatorAuthor);
+        tccGateway.FindTccById(1).Returns(tcc);
+        tccGateway.FindPendingAdvisorChange(1).Returns(change);
+
+        var result = await useCase.Execute(1, 10);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(403, result.ErrorDetails?.Status);
+        Assert.Equal("PENDING_COORDINATION", change.Status);
+        await tccGateway.DidNotReceive().Update(tcc);
+    }
 }

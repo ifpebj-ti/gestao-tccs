@@ -1,11 +1,15 @@
 using gestaotcc.Application.Gateways;
+using gestaotcc.Domain.Exceptions;
 using gestaotcc.Domain.Errors;
 
 namespace gestaotcc.Application.UseCases.Course;
 
 public class DeleteCourseUseCase(ICourseGateway courseGateway, IAppLoggerGateway<DeleteCourseUseCase> logger)
 {
-    public async Task<ResultPattern<bool>> Execute(long id)
+    public Task<ResultPattern<bool>> Execute(long id) =>
+        courseGateway.AtomicCatalogWrite(() => ExecuteWithinTransaction(id));
+
+    private async Task<ResultPattern<bool>> ExecuteWithinTransaction(long id)
     {
         logger.LogInformation("Iniciando a deleção do curso");
 
@@ -23,7 +27,16 @@ public class DeleteCourseUseCase(ICourseGateway courseGateway, IAppLoggerGateway
                 "Não é possível excluir o curso pois existem usuários vinculados a ele.", 409);
         }
 
-        await courseGateway.DeleteCourse(id);
+        try
+        {
+            await courseGateway.DeleteCourse(id);
+        }
+        catch (RecordHasDependentsException)
+        {
+            logger.LogWarning("Exclusão de curso {CourseId} bloqueada por vínculo concorrente.", id);
+            return ResultPattern<bool>.FailureResult(
+                "Não é possível excluir o curso pois existem usuários vinculados a ele.", 409);
+        }
 
         logger.LogInformation("Curso deletado com sucesso");
         return ResultPattern<bool>.SuccessResult(true);

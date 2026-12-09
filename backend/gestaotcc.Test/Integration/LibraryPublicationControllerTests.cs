@@ -36,7 +36,7 @@ public class LibraryPublicationControllerTests
     [Theory]
     [InlineData("no-claim", typeof(UnauthorizedResult))]
     [InlineData("invalid-claim", typeof(UnauthorizedResult))]
-    [InlineData("invalid-id", typeof(BadRequestObjectResult))]
+    [InlineData("invalid-id", typeof(NotFoundObjectResult))]
     [InlineData("missing-project", typeof(NotFoundObjectResult))]
     [InlineData("wrong-role", typeof(ForbidResult))]
     [InlineData("missing-cover", typeof(BadRequestObjectResult))]
