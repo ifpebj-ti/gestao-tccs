@@ -47,7 +47,7 @@ services:
     image: ghcr.io/ifpebj-ti/gestaotccs-backend:${APP_VERSION:-latest}
     container_name: gestao-backend
     ports:
-      - "127.0.0.1:${PORT_MACHINE_BACKEND:?Set PORT_MACHINE_BACKEND to a host port}:8080"
+      - "${PORT_MACHINE_BACKEND:?Set PORT_MACHINE_BACKEND as 127.0.0.1:8080}:8080"
     environment: *backend-environment
     restart: unless-stopped
     networks:
@@ -65,7 +65,7 @@ services:
     image: ghcr.io/ifpebj-ti/gestaotccs-frontend:${APP_VERSION:-latest}
     container_name: gestao-frontend
     ports:
-      - "127.0.0.1:${PORT_MACHINE_FRONTEND:?Set PORT_MACHINE_FRONTEND to a host port}:3000"
+      - "${PORT_MACHINE_FRONTEND:?Set PORT_MACHINE_FRONTEND as 127.0.0.1:3000}:3000"
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
     restart: unless-stopped
