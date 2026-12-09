@@ -27,7 +27,7 @@ public class ForwardToLibraryUseCase
 
     public async Task<ResultPattern<bool>> Execute(long tccId, long coordinatorUserId)
     {
-        if (tccId <= 0 || coordinatorUserId <= 0)
+        if (coordinatorUserId <= 0)
             return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
 
         var user = await _userGateway.FindById(coordinatorUserId);
@@ -38,6 +38,9 @@ public class ForwardToLibraryUseCase
         var canForward = roles.Any(r => r is "ADMIN" or "COORDINATOR" or "SUPERVISOR");
         if (!canForward)
             return ResultPattern<bool>.FailureResult("Apenas a Coordenação ou Administração pode encaminhar o TCC para a Biblioteca.", 403);
+
+        if (tccId <= 0)
+            return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
 
         var tcc = await _tccGateway.FindTccById(tccId);
         if (tcc == null)
