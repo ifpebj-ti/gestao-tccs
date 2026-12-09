@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# Intentionally run every stage on TARGETPLATFORM: native addons must match it.
-FROM node:24-alpine AS validation
+# Run the Next.js build on BUILDPLATFORM to avoid compiling under QEMU.
+# Runtime dependencies are installed in the target-platform stage below.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS validation
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_APP_VERSION=multiarch-validation
@@ -20,7 +21,7 @@ RUN npm run build && npx tsc --noEmit --incremental false
 
 FROM node:24-alpine AS runtime
 WORKDIR /app
-RUN apk upgrade --no-cache libcrypto3 libssl3
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 COPY --from=validation /app/package*.json ./
 COPY --from=validation /app/scripts/minimatch-compat.cjs ./scripts/minimatch-compat.cjs
 RUN npm ci --omit=dev && npm uninstall --global npm
