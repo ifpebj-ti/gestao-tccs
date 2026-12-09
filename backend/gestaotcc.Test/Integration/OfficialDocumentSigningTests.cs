@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using gestaotcc.Application.Gateways;
 using gestaotcc.Application.Helpers;
 using gestaotcc.WebApi.Config;
 using iText.Bouncycastle.Crypto;
@@ -12,11 +13,48 @@ using iText.Layout.Element;
 using iText.Signatures;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace gestaotcc.Test.Integration;
 
 public class OfficialDocumentSigningTests
 {
+    [Fact]
+    public async Task Validate_RejectsMissingOrOversizedProofAndMissingTrustedRoot()
+    {
+        var pdf = CreatePdf("Anexo oficial");
+        var users = Substitute.For<IUserGateway>();
+        var provider = new EphemeralDataProtectionProvider();
+        var trusted = CreateValidator(provider, users, trustedRoot: true);
+        var untrusted = CreateValidator(provider, users, trustedRoot: false);
+        var proof = trusted.Issue(1, 2, 3, pdf);
+
+        Assert.Null(await trusted.Validate(1, 2, 3, null, pdf));
+        Assert.Null(await trusted.Validate(1, 2, 3, new string('x', 4097), pdf));
+        Assert.Null(await untrusted.Validate(1, 2, 3, proof, pdf));
+        Assert.Null(await trusted.Validate(1, 2, 3, "invalid-proof", pdf));
+        await users.DidNotReceive().FindById(Arg.Any<long>());
+    }
+
+    [Theory]
+    [InlineData(9, 2, 3)]
+    [InlineData(1, 9, 3)]
+    [InlineData(1, 2, 9)]
+    [InlineData(1, 2, 3)]
+    public async Task Validate_RejectsMismatchedIssueIdentityOrPdfWithoutOriginalRevision(long tccId, long documentId, long userId)
+    {
+        var pdf = CreatePdf("Anexo oficial");
+        var users = Substitute.For<IUserGateway>();
+        var validator = CreateValidator(new EphemeralDataProtectionProvider(), users, trustedRoot: true);
+        var proof = validator.Issue(1, 2, 3, pdf);
+
+        Assert.Null(await validator.Validate(tccId, documentId, userId, proof, pdf));
+        await users.DidNotReceive().FindById(Arg.Any<long>());
+    }
+
     [Fact]
     public void OnlyFormValuesAreAppliedToTheOfficialTemplate()
     {
@@ -86,6 +124,14 @@ public class OfficialDocumentSigningTests
         using (var document = new Document(new PdfDocument(new PdfWriter(output))))
             document.Add(new Paragraph(title));
         return output.ToArray();
+    }
+
+    private static OfficialDocumentSigning CreateValidator(IDataProtectionProvider provider, IUserGateway users, bool trustedRoot)
+    {
+        var settings = new Dictionary<string, string?>();
+        if (trustedRoot) settings["GovBrSigning:RootCertificateBase64"] = "configured";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        return new OfficialDocumentSigning(provider, configuration, users, NullLogger<OfficialDocumentSigning>.Instance);
     }
 
     private static X509Certificate2 CreateCertificate(RSA rsa) => new CertificateRequest("CN=Pessoa de Teste:12345678909",
