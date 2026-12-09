@@ -24,6 +24,13 @@ public class ConfirmHardCoverUseCaseTests
     [Fact]
     public async Task Execute_ShouldReturnBadRequest_WhenParametersInvalid()
     {
+        _userGateway.FindById(1).Returns(new UserEntity
+        {
+            Id = 1,
+            Status = "ACTIVE",
+            Profile = [new ProfileEntity { Role = "COORDINATOR" }]
+        });
+
         var result = await _useCase.Execute(0, 1);
         Assert.False(result.IsSuccess);
         Assert.Equal(400, result.ErrorDetails?.Status);
@@ -31,6 +38,17 @@ public class ConfirmHardCoverUseCaseTests
         var result2 = await _useCase.Execute(1, 0);
         Assert.False(result2.IsSuccess);
         Assert.Equal(400, result2.ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task Execute_ShouldAuthenticateCoordinatorBeforeValidatingTccId()
+    {
+        _userGateway.FindById(10).Returns((UserEntity?)null);
+
+        var result = await _useCase.Execute(0, 10);
+
+        Assert.Equal(401, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().FindTccById(Arg.Any<long>());
     }
 
     [Fact]

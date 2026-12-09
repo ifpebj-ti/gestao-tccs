@@ -82,7 +82,7 @@ public class AuthController(ILogger<AuthController> logger) : ControllerBase
     public async Task<IActionResult> LogoutBrowserSession([FromServices] IBrowserSessionService sessions,
         [FromServices] IUserGateway users)
     {
-        if (BrowserSessionService.IsBrowserRequest(HttpContext))
+        if (User.Identity?.AuthenticationType == "GradusBrowser")
         {
             await sessions.Revoke(HttpContext);
             return NoContent();
