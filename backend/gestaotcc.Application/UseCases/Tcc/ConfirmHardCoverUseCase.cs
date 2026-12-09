@@ -29,9 +29,6 @@ public class ConfirmHardCoverUseCase
         if (!canConfirm)
             return ResultPattern<bool>.FailureResult("Apenas a Coordenação ou Administração do curso pode confirmar a entrega da capa dura.", 403);
 
-        if (tccId <= 0)
-            return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
-
         var tcc = await _tccGateway.FindTccById(tccId);
         if (tcc == null)
             return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);

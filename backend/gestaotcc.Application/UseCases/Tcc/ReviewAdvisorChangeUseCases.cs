@@ -17,8 +17,6 @@ public class ApproveAdvisorChangeUseCase(
         var coordinator = await userGateway.FindById(coordinatorId);
         if (coordinator == null || coordinator.Status != "ACTIVE") return ResultPattern<bool>.FailureResult("Usuário não autorizado ou inativo.", 401);
         if (!coordinator.Profile.Any(p => p.Role == "COORDINATOR")) return ResultPattern<bool>.FailureResult("Apenas a Coordenação pode homologar a substituição.", 403);
-        if (tccId <= 0) return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
-
         var tcc = await tccGateway.FindTccById(tccId);
         if (tcc == null) return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);
         var courseIds = tcc.UserTccs.Where(x => x.Profile.Role == "STUDENT").Select(x => x.User.CampiCourseId).Distinct().ToList();
@@ -87,7 +85,6 @@ public class RejectAdvisorChangeUseCase(
         var coordinator = await userGateway.FindById(coordinatorId);
         if (coordinator == null || coordinator.Status != "ACTIVE") return ResultPattern<bool>.FailureResult("Usuário não autorizado ou inativo.", 401);
         if (!coordinator.Profile.Any(p => p.Role == "COORDINATOR")) return ResultPattern<bool>.FailureResult("Apenas a Coordenação pode recusar a substituição.", 403);
-        if (tccId <= 0) return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
         if (string.IsNullOrWhiteSpace(dto?.ReviewNotes) || dto.ReviewNotes.Trim().Length > 2000)
             return ResultPattern<bool>.FailureResult("Informe um parecer de recusa com até 2000 caracteres.", 400);
         var tcc = await tccGateway.FindTccById(tccId);

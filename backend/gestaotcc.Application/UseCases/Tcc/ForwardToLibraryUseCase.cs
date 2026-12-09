@@ -39,9 +39,6 @@ public class ForwardToLibraryUseCase
         if (!canForward)
             return ResultPattern<bool>.FailureResult("Apenas a Coordenação ou Administração pode encaminhar o TCC para a Biblioteca.", 403);
 
-        if (tccId <= 0)
-            return ResultPattern<bool>.FailureResult("Parâmetros inválidos.", 400);
-
         var tcc = await _tccGateway.FindTccById(tccId);
         if (tcc == null)
             return ResultPattern<bool>.FailureResult("TCC não encontrado.", 404);
