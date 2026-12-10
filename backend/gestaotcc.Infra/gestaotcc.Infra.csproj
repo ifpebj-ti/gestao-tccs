@@ -12,6 +12,7 @@
       <PackageReference Include="itext.bouncy-castle-adapter" Version="9.8.1.1" />
       <PackageReference Include="itext.pdfhtml" Version="6.3.4" />
       <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+      <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
