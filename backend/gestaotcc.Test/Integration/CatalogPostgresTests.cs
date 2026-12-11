@@ -121,6 +121,31 @@ public class CatalogPostgresTests : IAsyncLifetime
     }
 
     [ProposalPostgresFact]
+    public async Task DevelopmentSeedUsesLocalPasswordAndCreatesDistinctK6Accounts()
+    {
+        await using var db = Context();
+        var bcrypt = new BcryptGateway();
+        var localSeedPassword = Guid.NewGuid().ToString("N") + "aA1!";
+
+        DbInitializer.Initialize(
+            db,
+            bcrypt,
+            seedDevelopmentUsers: true,
+            additionalDevelopmentAdminUsers: 3,
+            developmentSeedPassword: localSeedPassword);
+
+        var users = await db.Users.AsNoTracking().ToListAsync();
+        Assert.Equal(5, users.Count);
+        Assert.All(users, user => Assert.True(bcrypt.VerifyHashPassword(user, localSeedPassword)));
+        Assert.Equal(
+            new[] { "dev-k6-01@ifpe.edu.br", "dev-k6-02@ifpe.edu.br", "dev-k6-03@ifpe.edu.br" },
+            users.Where(user => user.Email.StartsWith("dev-k6-", StringComparison.Ordinal))
+                .Select(user => user.Email)
+                .OrderBy(email => email)
+                .ToArray());
+    }
+
+    [ProposalPostgresFact]
     public async Task CourseAndCampusCrudPersistsLinksAndUpdatesWithoutChangingOtherCampuses()
     {
         await using var db = Context();
