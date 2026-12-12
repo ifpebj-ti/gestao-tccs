@@ -78,6 +78,12 @@ public class WebApiStartupTests
                 var session = await login.Content.ReadFromJsonAsync<JsonElement>();
                 client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
                 Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/Home")).StatusCode);
+
+                using var metricsResponse = await client.GetAsync("/metrics");
+                Assert.Equal(HttpStatusCode.OK, metricsResponse.StatusCode);
+                var metrics = await metricsResponse.Content.ReadAsStringAsync();
+                Assert.Contains("http_server_request_duration_seconds_count", metrics);
+
                 Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/Tcc", new
                 {
                     students = Array.Empty<object>(), advisorId = 0
