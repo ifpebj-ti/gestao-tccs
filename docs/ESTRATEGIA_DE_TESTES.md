@@ -73,6 +73,7 @@ Adotamos o modelo da **Pirâmide de Testes**, combinando três níveis complemen
 - **Autenticação do teste:** o compose isolado gera senhas locais aleatórias em `.env.k6.local`, ignorado pelo Git. O seed aceita uma senha de desenvolvimento configurável; nenhuma credencial de produção ou valor fixo de acesso é necessário nos arquivos do k6.
 - **Limitação de taxa:** como a API permite até 10 logins por IP a cada minuto, o `setup()` espaça as autenticações. A preparação das identidades leva cerca de 3,5 minutos no load e 12 minutos no stress, antes da janela de carga.
 - **Interpretação:** thresholds são critérios de aceitação da execução, não um SLA de produção. Smoke aprovado não demonstra capacidade máxima; essa conclusão exige carga sustentada e análise dos resultados.
+- **Evidência de execução:** resultados locais de smoke, load e stress diagnóstico, além de smoke/load no staging isolado da VM com métricas do backend, estão registrados em [`tests/k6/RELATORIO_EXECUCAO.md`](../tests/k6/RELATORIO_EXECUCAO.md). O relatório descreve a limitação da análise de gargalos e não declara correlação individual entre métricas, logs e traces.
 
 ---
 

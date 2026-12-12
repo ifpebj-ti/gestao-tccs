@@ -53,7 +53,9 @@ export default function (tokens) {
         getActiveSemesters(authHeaders);
     });
 
-    sleep(0.3 + Math.random() * 0.4); // Think time curto para gerar alto volume de requisições
+    // Six requests per iteration; leave enough think time to stay below the
+    // API's 240 authenticated requests/minute limit for each synthetic user.
+    sleep(1.1 + Math.random() * 0.4);
 
     group('Estresse - Workflow, Bancas e Assinaturas', () => {
         getTccWorkflow(authHeaders);
@@ -61,5 +63,5 @@ export default function (tokens) {
         getPendingSignatures(authHeaders);
     });
 
-    sleep(0.2 + Math.random() * 0.3);
+    sleep(1.1 + Math.random() * 0.4);
 }

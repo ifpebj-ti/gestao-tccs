@@ -53,6 +53,7 @@ services:
 
   tempo:
     image: grafana/tempo:2.8.2
+    mem_limit: 512m
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro

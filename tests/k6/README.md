@@ -163,6 +163,7 @@ Se já existir um banco do compose anterior, apague somente o volume `gradus-k6-
 
 Abra `http://localhost:13001` e entre com usuário `admin`. A senha aleatória está no arquivo local ignorado `.env.k6.local` como `K6_GRAFANA_ADMIN_PASSWORD`. A fonte Prometheus já vem cadastrada; em **Explore**, consulte `up{job="backend"}`. O Prometheus também fica disponível em `http://localhost:19090/targets`.
 
+
 Se o smoke passar, execute a carga moderada:
 
 ```powershell
