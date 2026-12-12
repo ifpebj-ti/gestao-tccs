@@ -16,3 +16,6 @@ fc61aca7d0fae2cfa55d8ebdad74fc764bd010f5:garage.toml:generic-api-key:9
 
 # JWT de exemplo antigo: removido do exemplo; rotação aplicada ao backend local.
 b7526da4f7ec3b36b784fae4fa3d8f0dac963d13:.env.example:generic-api-key:9
+
+# Alfabeto público para gerar códigos de acesso no Compose isolado do K6; não é credencial.
+1cebd7a34efb31d779a8451ca16bba498e64f77d:tests/k6/docker-compose.k6.yml:generic-api-key:12
