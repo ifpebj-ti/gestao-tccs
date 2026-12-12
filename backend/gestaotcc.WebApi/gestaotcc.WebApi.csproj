@@ -32,7 +32,7 @@
         <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
         <PackageReference Include="Serilog.Enrichers.OpenTelemetry" Version="1.0.1" />
         <PackageReference Include="Serilog.Sinks.Grafana.Loki" Version="9.0.2" />
-        <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <PackageReference Include="System.Text.Json" Version="11.0.1" />
         <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
     </ItemGroup>
 
