@@ -1,7 +1,7 @@
 # Relatório de execução dos testes K6
 
-**Data:** 11/12/2026  
-**Código:** branch `chore/publica-testes-k6-e-estrategia`, commit local `f3cbeea`  
+**Data:** 11/12/2026
+**Código:** branch `chore/publica-testes-k6-e-estrategia`, commit local `f3cbeea`
 **Ambiente:** Docker Desktop local; API compilada do checkout atual; PostgreSQL 15 descartável; K6 0.54.0; contas sintéticas. O Compose usado foi `gradus-k6-test-clean`, com redes e volumes separados da stack de produção. Nenhuma URL, dado ou credencial da VM foi usada.
 
 ## Resultados

@@ -6,7 +6,6 @@ using gestaotcc.WebApi.Config;
 using gestaotcc.WebApi.Middlewares;
 using gestaotcc.WebApi.SchemaFilters;
 using gestaotcc.WebApi.Validators.User;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 var runDatabaseSetup = args.Contains("--migrate-and-seed", StringComparer.Ordinal);
@@ -92,12 +91,7 @@ internal partial class Program
         app.UseCors("CorsPolicy");
         app.UseHttpsRedirection();
         app.UseMiddleware<LogMiddleware>();
-        var prometheusEndpoint = app.MapPrometheusScrapingEndpoint();
-        if (app.Environment.IsDevelopment() &&
-            builder.Configuration.GetValue<bool>("Prometheus:AllowAnonymousScrape"))
-        {
-            prometheusEndpoint.AllowAnonymous();
-        }
+        app.MapPrometheusScrapingEndpoint();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -131,15 +125,9 @@ internal partial class Program
             app.Environment.IsDevelopment() &&
             app.Configuration.GetValue<bool>("DevelopmentSeed:Enabled");
 
-        var additionalDevelopmentAdminUsers = seedDevelopmentUsers
-            ? Math.Clamp(app.Configuration.GetValue<int>("DevelopmentSeed:AdditionalAdminUsers"), 0, 100)
-            : 0;
-
         DbInitializer.Initialize(
             dbContext,
             new BcryptGateway(),
-            seedDevelopmentUsers,
-            additionalDevelopmentAdminUsers,
-            app.Configuration["DevelopmentSeed:Password"]);
+            seedDevelopmentUsers);
     }
 }

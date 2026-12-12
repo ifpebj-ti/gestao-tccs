@@ -12,12 +12,7 @@ namespace gestaotcc.Infra.Database.PostgresSql;
 
 public static class DbInitializer
 {
-    public static void Initialize(
-        AppDbContext context,
-        IBcryptGateway bcryptGateway,
-        bool seedDevelopmentUsers = false,
-        int additionalDevelopmentAdminUsers = 0,
-        string? developmentSeedPassword = null)
+    public static void Initialize(AppDbContext context, IBcryptGateway bcryptGateway, bool seedDevelopmentUsers = false)
     {
         // Seed Profiles
         if (!context.Profiles.Any())
@@ -144,8 +139,6 @@ public static class DbInitializer
             var studentProfile = context.Profiles.FirstOrDefault(x => x.Role == RoleType.STUDENT.ToString());
             var course = context.CampiCourses.FirstOrDefault(x => x.Id == 22);
             var password = bcryptGateway.GenerateHashPassword("Senha@123");
-            if (!string.IsNullOrWhiteSpace(developmentSeedPassword))
-                password = bcryptGateway.GenerateHashPassword(developmentSeedPassword);
 
             // Admin dev seed
             context.Users.Add(new UserEntityBuilder()
@@ -169,35 +162,6 @@ public static class DbInitializer
                 .WithStatus("ACTIVE")
                 .WithProfile(new List<ProfileEntity>() { studentProfile! })
                 .Build());
-
-            context.SaveChanges();
-        }
-
-        if (seedDevelopmentUsers && additionalDevelopmentAdminUsers > 0)
-        {
-            if (string.IsNullOrWhiteSpace(developmentSeedPassword))
-                throw new InvalidOperationException("Configure a local seed password before creating additional development users.");
-
-            var adminProfile = context.Profiles.FirstOrDefault(x => x.Role == RoleType.ADMIN.ToString());
-            var course = context.CampiCourses.FirstOrDefault(x => x.Id == 22);
-            var password = bcryptGateway.GenerateHashPassword(developmentSeedPassword);
-
-            for (var index = 1; index <= Math.Clamp(additionalDevelopmentAdminUsers, 0, 100); index++)
-            {
-                var email = $"dev-k6-{index:D2}@ifpe.edu.br";
-                if (context.Users.Any(user => user.Email == email))
-                    continue;
-
-                context.Users.Add(new UserEntityBuilder()
-                    .WithName($"K6 Test User {index:D2}")
-                    .WithCpf($"9{index:D10}")
-                    .WithEmail(email)
-                    .WithPassword(password)
-                    .WithCampiCourse(course!)
-                    .WithStatus("ACTIVE")
-                    .WithProfile(new List<ProfileEntity> { adminProfile! })
-                    .Build());
-            }
 
             context.SaveChanges();
         }
