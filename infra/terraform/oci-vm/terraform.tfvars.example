@@ -1,0 +1,15 @@
+# Copie para terraform.tfvars e substitua cada valor de exemplo.
+# Não use este arquivo sem preencher dados válidos da sua tenancy.
+region              = "REGION_NAME"
+compartment_ocid    = "ocid1.compartment.oc1..replace_me"
+availability_domain = "AVAILABILITY_DOMAIN_NAME"
+image_ocid          = "ocid1.image.oc1..replace_me"
+shape               = "VM.Standard.E3.Flex"
+shape_config = {
+  ocpus         = 2
+  memory_in_gbs = 8
+}
+
+# Use a chave PÚBLICA OpenSSH e limite SSH ao IP administrativo atual.
+ssh_source_cidr = "203.0.113.10/32"
+ssh_public_key  = "REPLACE_WITH_OPENSSH_PUBLIC_KEY"
