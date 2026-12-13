@@ -51,6 +51,18 @@ Use este procedimento operacional quando a equipe fizer a atualização manual n
 8. Faça sondas pela URL pública: frontend deve responder HTTP 200; uma rota da API que exige autenticação deve responder HTTP 401 sem credenciais. Não use credenciais reais em comandos de terminal ou capturas de tela.
 9. Confirme a versão efetiva do backend e frontend, registre os resultados e mantenha o backup segundo a política da equipe.
 
+## Registro operacional: release 2.17.0
+
+Este registro descreve a atualização de produção da versão `2.16.0` para `2.17.0` na VM OCI. A execução foi manual, por SSH e Docker Compose; o workflow de deploy do GitHub Actions não foi usado nesta atualização.
+
+- **Versão implantada:** `2.17.0` para backend e frontend, com imagens versionadas do GHCR.
+- **Banco de dados:** antes das migrações, foi feito e validado um backup do PostgreSQL. Uma duplicidade que impedia a criação de um índice único foi corrigida em transação controlada, preservando o registro mais antigo e removendo o duplicado. Não são registrados aqui identificadores de usuários ou documentos.
+- **Migração:** `20261208181307_AddBearerTokenVersion` aplicada com sucesso.
+- **Verificações pós-deploy:** frontend e Nginx responderam HTTP `200`; `/metrics` respondeu HTTP `401` sem autenticação, conforme esperado para uma rota protegida.
+- **K6:** não fez parte deste deploy. Os testes de carga documentados em [evidências de K6 e observabilidade](evidencias-vm-k6-observabilidade.md) foram executados separadamente em staging.
+
+O backup permanece fora do repositório e deve ser mantido conforme a política operacional da equipe. Este registro não inclui conteúdo de backup, dados pessoais, credenciais ou valores de configuração.
+
 ## Rollback
 
 1. Identifique a última versão conhecida como boa e confirme que as imagens correspondentes ainda estão disponíveis no GHCR.
