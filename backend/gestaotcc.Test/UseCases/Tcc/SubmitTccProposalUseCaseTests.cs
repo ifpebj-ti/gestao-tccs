@@ -66,8 +66,10 @@ public class SubmitTccProposalUseCaseTests
         await _tccGateway.DidNotReceive().Save(Arg.Any<TccEntity>());
     }
 
-    [Fact]
-    public async Task Execute_ShouldReturnSuccess_WhenProposalIsSubmitted()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldSaveProposalEvenIfTheAdvisorNoticeFails(bool notificationFails)
     {
         // Arrange
         var student = new UserEntity
@@ -93,7 +95,9 @@ public class SubmitTccProposalUseCaseTests
         _userGateway.FindById(2).Returns(Task.FromResult<UserEntity?>(advisor));
         _tccGateway.FindAllTccByFilter(Arg.Any<TccFilterDTO>(), Arg.Any<long>()).Returns(Task.FromResult(new List<TccEntity>()));
         _tccGateway.Save(Arg.Any<TccEntity>()).Returns(Task.CompletedTask);
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
         _semesterGateway.FindActive().Returns(Task.FromResult(new List<SemesterEntity>
         {
             new SemesterEntity { Id = 1, Name = "2026.2", IsActive = true }
@@ -111,6 +115,41 @@ public class SubmitTccProposalUseCaseTests
             t.Status == StatusTccType.PENDING_APPROVAL.ToString() &&
             t.Step == StepTccType.PROPOSAL_REGISTRATION.ToString() &&
             t.UserTccs.Count == 2));
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == advisor.Email));
+    }
+
+    [Theory]
+    [InlineData(8, false, 400)]
+    [InlineData(7, true, 409)]
+    public async Task Execute_ShouldRejectAnIneligibleParticipantBeforeSaving(long courseId, bool hasActiveTcc, int status)
+    {
+        var studentProfile = new ProfileEntity { Role = "STUDENT" };
+        var student = new UserEntity
+        {
+            Id = 1, CampiCourseId = 7, Email = "student@example.com", Status = "ACTIVE", Profile = [studentProfile]
+        };
+        var advisor = new UserEntity
+        {
+            Id = 2, CampiCourseId = 7, Email = "advisor@example.com", Status = "ACTIVE",
+            Profile = [new ProfileEntity { Role = "ADVISOR" }]
+        };
+        var participant = new UserEntity
+        {
+            Id = 3, CampiCourseId = courseId, Email = "participant@example.com", Status = "ACTIVE", Profile = [studentProfile]
+        };
+        _userGateway.FindById(student.Id).Returns(student);
+        _userGateway.FindById(advisor.Id).Returns(advisor);
+        _userGateway.FindProposalParticipantByEmail(participant.Email).Returns(participant);
+        _tccGateway.FindAllTccByFilter(new TccFilterDTO(student.Id, null), 0).Returns([]);
+        _tccGateway.FindAllTccByFilter(new TccFilterDTO(participant.Id, null), 0).Returns(hasActiveTcc
+            ? [new TccEntity { Id = 10, Status = "IN_PROGRESS" }]
+            : []);
+
+        var result = await _useCase.Execute(new("Proposta", "Resumo", advisor.Id, [participant.Email]), student.Id);
+
+        Assert.Equal(status, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Save(Arg.Any<TccEntity>());
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
     [Fact]

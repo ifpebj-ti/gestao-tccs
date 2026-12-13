@@ -79,13 +79,14 @@ public class ReviewAdvisorChangeUseCasesTests
         await tccGateway.Received(1).UpdateAdvisorChange(change);
     }
 
-    [Fact]
-    public async Task Approve_rejectsCoordinatorWhoRequestedTheChangeAsAnAuthor()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReviewRejectsACoordinatorWhoRequestedTheChangeAsAnAuthor(bool isApproval)
     {
         var tccGateway = Substitute.For<ITccGateway>();
         var users = Substitute.For<IUserGateway>();
-        var useCase = new ApproveAdvisorChangeUseCase(tccGateway, users,
-            Substitute.For<IEmailGateway>(), Substitute.For<IAppLoggerGateway<ApproveAdvisorChangeUseCase>>());
+        var email = Substitute.For<IEmailGateway>();
         var coordinatorAuthor = new UserEntity
         {
             Id = 10,
@@ -116,11 +117,18 @@ public class ReviewAdvisorChangeUseCasesTests
         tccGateway.FindTccById(1).Returns(tcc);
         tccGateway.FindPendingAdvisorChange(1).Returns(change);
 
-        var result = await useCase.Execute(1, 10);
+        var result = isApproval
+            ? await new ApproveAdvisorChangeUseCase(tccGateway, users, email,
+                Substitute.For<IAppLoggerGateway<ApproveAdvisorChangeUseCase>>()).Execute(1, 10)
+            : await new RejectAdvisorChangeUseCase(tccGateway, users, email,
+                Substitute.For<IAppLoggerGateway<RejectAdvisorChangeUseCase>>())
+                .Execute(1, 10, new RejectAdvisorChangeDTO("A solicitação precisa de revisão independente."));
 
         Assert.False(result.IsSuccess);
         Assert.Equal(403, result.ErrorDetails?.Status);
         Assert.Equal("PENDING_COORDINATION", change.Status);
         await tccGateway.DidNotReceive().Update(tcc);
+        await tccGateway.DidNotReceive().UpdateAdvisorChange(change);
+        await email.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 }

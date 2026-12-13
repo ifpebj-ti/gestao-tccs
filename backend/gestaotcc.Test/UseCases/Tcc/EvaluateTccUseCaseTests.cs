@@ -115,6 +115,77 @@ public class EvaluateTccUseCaseTests
         Assert.Equal("Erro ao salvar a avaliação.", result.Message);
     }
 
+    [Theory]
+    [InlineData(0, "Reprovado")]
+    [InlineData(7, "Aprovado")]
+    public async Task ExecuteRegisteredUser_ShouldSaveDefaultDecision_ForAnAdvisor(decimal grade, string decision)
+    {
+        var member = new TccBankingMemberEntity("Orientadora", "advisor@example.com", "Orientador(a)", "", 1)
+        {
+            UserId = 10,
+            TokenExpiryDate = DateTime.UtcNow.AddHours(1)
+        };
+        _tccGateway.FindBankingMemberByTccAndUser(1, 10).Returns(member);
+
+        var result = await _useCase.ExecuteRegisteredUser(1, 10, grade, " ", null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(grade, member.Grade);
+        Assert.Equal(decision, member.EvaluationComments);
+        await _tccGateway.Received(1).UpdateBankingMember(member);
+    }
+
+    [Fact]
+    public async Task ExecuteRegisteredUser_ShouldRejectAnExternalExaminerWithALinkedAccount()
+    {
+        var member = new TccBankingMemberEntity("Examinadora", "examiner@example.com", "Examinador Externo", "", 1)
+        {
+            UserId = 10,
+            TokenExpiryDate = DateTime.UtcNow.AddHours(1)
+        };
+        _tccGateway.FindBankingMemberByTccAndUser(1, 10).Returns(member);
+
+        var result = await _useCase.ExecuteRegisteredUser(1, 10, 8m, null, null);
+
+        Assert.Equal(403, result.ErrorDetails?.Status);
+        Assert.Null(member.Grade);
+        await _tccGateway.DidNotReceive().UpdateBankingMember(Arg.Any<TccBankingMemberEntity>());
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(10.01)]
+    public async Task ExecuteExternal_ShouldRejectGradesOutsideTheAllowedRange(decimal grade)
+    {
+        var result = await _useCase.Execute(new EvaluateTccDTO("token-ext", grade, null, null));
+
+        Assert.Equal(400, result.ErrorDetails?.Status);
+        Assert.Equal("A nota deve estar entre 0 e 10.", result.Message);
+        await _tccGateway.DidNotReceive().FindBankingMemberByToken(Arg.Any<string>());
+        await _tccGateway.DidNotReceive().UpdateBankingMember(Arg.Any<TccBankingMemberEntity>());
+    }
+
+    [Theory]
+    [InlineData(0, null, "Reprovado")]
+    [InlineData(10, "Aprovado com Ressalvas", "Aprovado com Ressalvas")]
+    public async Task ExecuteExternal_ShouldSaveBoundaryGradesAndRespectTheGivenDecision(
+        decimal grade, string? comments, string expectedDecision)
+    {
+        var member = new TccBankingMemberEntity("Examinadora", "examiner@example.com", "Examinador Externo", "token-ext", 7)
+        {
+            TokenExpiryDate = DateTime.UtcNow.AddHours(1)
+        };
+        _tccGateway.FindBankingMemberByToken("token-ext").Returns(member);
+
+        var result = await _useCase.Execute(new EvaluateTccDTO("token-ext", grade, comments, null));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(grade, member.Grade);
+        Assert.Equal(expectedDecision, member.EvaluationComments);
+        Assert.Equal("token-ext", member.AccessToken);
+        await _tccGateway.Received(1).UpdateBankingMember(member);
+    }
+
     // --- Testes de Execute (External Examiner via Token) ---
 
     [Fact]

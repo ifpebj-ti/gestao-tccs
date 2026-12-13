@@ -70,6 +70,45 @@ public class TccFilesUseCaseTests
     }
 
     [Theory]
+    [InlineData(0, 21)]
+    [InlineData(42, 0)]
+    public async Task InvalidIdsAreRejectedWithoutLookingUpUsersOrDocuments(long tccId, long userId)
+    {
+        var result = await Create().List(tccId, userId);
+
+        Assert.Equal(404, result.ErrorDetails?.Status);
+        await _users.DidNotReceiveWithAnyArgs().FindById(default);
+        await _tccs.DidNotReceiveWithAnyArgs().FindTccById(default);
+    }
+
+    [Fact]
+    public async Task MissingAccountCannotUseADocumentLink()
+    {
+        _users.FindById(21).Returns((UserEntity?)null);
+
+        Assert.Null(await Create().FindAccessible(42, 21));
+        await _tccs.DidNotReceiveWithAnyArgs().FindTccById(default);
+    }
+
+    [Fact]
+    public async Task ListUsesDefaultDocumentNameAndKeepsTheOwnerNameWhenAvailable()
+    {
+        var tcc = Tcc();
+        var document = tcc.Documents.First();
+        document.DocumentType.Name = null!;
+        document.UserId = 21;
+        _users.FindById(21).Returns(User("STUDENT"));
+        _tccs.FindTccById(42).Returns(tcc);
+
+        var result = await Create().List(42, 21);
+
+        Assert.True(result.IsSuccess);
+        var entry = Assert.Single(result.Data);
+        Assert.Equal("Documento", entry.Name);
+        Assert.Equal("Estudante", entry.Student);
+    }
+
+    [Theory]
     [InlineData(43, 10)]
     [InlineData(42, 11)]
     [InlineData(42, 99)]
@@ -110,6 +149,18 @@ public class TccFilesUseCaseTests
         _users.FindById(21).Returns(User("STUDENT")); _tccs.FindTccById(42).Returns(Tcc());
         _storage.Download(Arg.Any<string>(), true).Returns(Array.Empty<byte>());
         Assert.Equal(404, (await Create().DownloadAll(42, 21)).ErrorDetails?.Status);
+    }
+
+    [Fact]
+    public async Task DownloadReturnsBadGatewayWhenStorageIsUnavailable()
+    {
+        _users.FindById(21).Returns(User("STUDENT"));
+        _tccs.FindTccById(42).Returns(Tcc());
+        _storage.Download("chave-10.pdf", true).Returns(Task.FromException<byte[]>(new IOException("Storage indisponível")));
+
+        var result = await Create().Download(42, 21, 10);
+
+        Assert.Equal(502, result.ErrorDetails?.Status);
     }
 
     [Theory]

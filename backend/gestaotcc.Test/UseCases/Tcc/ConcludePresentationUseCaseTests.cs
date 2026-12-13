@@ -195,8 +195,10 @@ public class ConcludePresentationUseCaseTests
         await _tccGateway.Received(1).Update(tcc);
     }
 
-    [Fact]
-    public async Task Execute_ShouldContinueGracefully_WhenEmailGatewayFailsOrThrows()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldOpenEvaluationEvenIfTheNoticeFails(bool throws)
     {
         var advisorUser = new UserEntity { Id = 10, Name = "Prof Orientador", Email = "orientador@teste.com" };
         var tcc = new TccEntity
@@ -224,13 +226,16 @@ public class ConcludePresentationUseCaseTests
 
         _tccGateway.FindTccScheduling(1).Returns(tcc);
         _profileGateway.FindByRole("BANKING").Returns(new ProfileEntity { Id = 5, Role = "BANKING" });
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Throws(new Exception("Falha de conexão SMTP"));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => throws
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.FailureResult("Correio indisponível", 503)));
 
         var result = await _useCase.Execute(1, 10);
 
-        // Deve capturar a exceção de e-mail e ainda assim concluir a apresentação com sucesso
         Assert.True(result.IsSuccess);
+        Assert.NotNull(internalMember.TokenExpiryDate);
         await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == internalMember.Email));
     }
 
     [Theory]

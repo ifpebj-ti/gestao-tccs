@@ -120,6 +120,26 @@ public class UserManagementAccessPolicyTests
     }
 
     [Fact]
+    public void CoordinatorCannotEditAdministratorEvenInSameCourse()
+    {
+        var target = User(2, 22, "ADMIN", "ACTIVE");
+
+        Assert.False(UserManagementAccessPolicy.CanUpdate(
+            1, ["COORDINATOR"], 22, target, 22, ["ADMIN"], "ACTIVE"));
+    }
+
+    [Theory]
+    [InlineData("STUDENT", "STUDENT")]
+    [InlineData("COORDINATOR", " ")]
+    public void CanUpdateRequiresAManagerAndAtLeastOneRequestedRole(string requesterRole, string requestedRole)
+    {
+        var target = User(2, 22, "STUDENT", "ACTIVE");
+
+        Assert.False(UserManagementAccessPolicy.CanUpdate(
+            1, [requesterRole], 22, target, 22, [requestedRole], "ACTIVE"));
+    }
+
+    [Fact]
     public void ScopedManagerMayUpdateOrdinaryUserWithoutChangingSecurityFields()
     {
         var target = User(2, 22, "STUDENT", "ACTIVE");
