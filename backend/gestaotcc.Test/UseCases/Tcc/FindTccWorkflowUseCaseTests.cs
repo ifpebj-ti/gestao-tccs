@@ -352,6 +352,7 @@ public class FindTccWorkflowUseCaseTests
         };
 
         var userStudent = new UserEntity { Id = 1, Name = "Student User", Email = "student@example.com" };
+        var otherStudent = new UserEntity { Id = 3, Name = "Ana", Email = "partner@example.com" };
         var userAdvisor = new UserEntity { Id = 2, Name = "Advisor User", Email = "advisor@example.com" };
 
         var userTccStudent = new UserTccEntity { User = userStudent, Profile = profileStudent };
@@ -411,6 +412,7 @@ public class FindTccWorkflowUseCaseTests
         };
 
         var documentTypes = new List<DocumentTypeEntity> { docTypeOnlyDocs, docTypeNotOnlyDocs };
+        tcc.UserTccs.Add(new UserTccEntity { User = otherStudent, Profile = profileStudent });
 
         _tccGateway.FindTccWorkflow(Arg.Any<long?>(), Arg.Any<long>()).Returns(tcc);
         _documentTypeGateway.FindAll().Returns(documentTypes);
@@ -433,6 +435,8 @@ public class FindTccWorkflowUseCaseTests
         var notOnlyDocsSignature = result.Data.Signatures.First(s => s.DocumentId == docTypeNotOnlyDocs.Id);
         Assert.Null(notOnlyDocsSignature.DetailsOnlyDocs);
         Assert.NotNull(notOnlyDocsSignature.DetailsNotOnlyDocs);
+        Assert.Equal(new[] { otherStudent.Name, userStudent.Name },
+            notOnlyDocsSignature.DetailsNotOnlyDocs.Select(student => student.UserName));
 
         var mainUserDetail = notOnlyDocsSignature.DetailsNotOnlyDocs.FirstOrDefault(d => d.UserId == userStudent.Id);
         Assert.NotNull(mainUserDetail);

@@ -128,7 +128,20 @@ public class FindDocumentUseCaseTests
     }
 
     [Fact]
-    public async Task Execute_ShouldReturnSignedDocumentUrl_WhenDocumentIsSigned()
+    public async Task Execute_ShouldReturnNotFoundWhenTheDocumentDoesNotBelongToTheTcc()
+    {
+        _tccGateway.FindTccById(1).Returns(new TccEntity { Id = 1 });
+
+        var result = await _useCase.Execute(1, 99, null, 1);
+
+        Assert.Equal(404, result.ErrorDetails?.Status);
+        await _storageGateway.DidNotReceiveWithAnyArgs().Download(default!, default);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldVerifyTheHashBeforeReturningAStoredSignedDocument(bool hashMatches)
     {
         var documentType = new DocumentTypeEntity { Id = 1, Name = "Proposal" };
 
@@ -151,12 +164,18 @@ public class FindDocumentUseCaseTests
 
         _tccGateway.FindTccById(1).Returns(tcc);
         _userGateway.FindAllByFilter(Arg.Any<UserFilterDTO>(), Arg.Any<long>()).Returns(new List<UserEntity>());
-        _storageGateway.Download("signed-doc.pdf", true).Returns(Task.FromResult(new byte[] { 1, 2, 3 }));
+        var bytes = new byte[] { 1, 2, 3 };
+        document.FileHash = gestaotcc.Application.Helpers.DocumentIntegrityHelper.ComputeSha256(
+            hashMatches ? bytes : [3, 2, 1]);
+        _storageGateway.Download("signed-doc.pdf", true).Returns(bytes);
 
         var result = await _useCase.Execute(1, 1, 1, 1, true);
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal("AQID", result.Data.Url);
+        Assert.Equal(hashMatches, result.IsSuccess);
+        if (hashMatches)
+            Assert.Equal("AQID", result.Data.Url);
+        else
+            Assert.Equal(409, result.ErrorDetails?.Status);
     }
 
     [Fact]

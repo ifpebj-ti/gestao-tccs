@@ -26,8 +26,10 @@ public class ReformulateTccProposalUseCaseTests
         _useCase = new ReformulateTccProposalUseCase(_userGateway, _tccGateway, _emailGateway, _logger);
     }
 
-    [Fact]
-    public async Task Execute_ShouldReturnSuccess_WhenStudentReformulatesRejectedProposal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldSaveTheReformulationEvenIfTheAdvisorNoticeFails(bool notificationFails)
     {
         // Arrange
         var advisor = new UserEntity { Id = 10, Name = "Advisor", Email = "adv@ifpe.edu.br", CampiCourseId = 7, Status = "ACTIVE", Profile = new List<ProfileEntity> { new ProfileEntity { Role = RoleType.ADVISOR.ToString() } } };
@@ -50,7 +52,9 @@ public class ReformulateTccProposalUseCaseTests
 
         _tccGateway.FindTccById(5).Returns(Task.FromResult<TccEntity?>(tcc));
         _tccGateway.Update(Arg.Any<TccEntity>()).Returns(Task.CompletedTask);
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         var dto = new ReformulateTccProposalDTO("Novo Título Ajustado", "Novo Resumo Focado");
 
@@ -64,6 +68,66 @@ public class ReformulateTccProposalUseCaseTests
         Assert.Equal(StatusTccType.PENDING_APPROVAL.ToString(), tcc.Status);
         Assert.Null(tcc.RejectionReason);
         await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == advisor.Email));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldReplaceTheAdvisorAndRenewParticipantConsentOnlyWhenTheGroupIsAvailable(bool participantHasActiveTcc)
+    {
+        var studentProfile = new ProfileEntity { Role = "STUDENT" };
+        var advisorProfile = new ProfileEntity { Role = "ADVISOR" };
+        var student = new UserEntity { Id = 1, CampiCourseId = 7, Email = "student@example.com" };
+        var participant = new UserEntity { Id = 2, CampiCourseId = 7, Email = "partner@example.com" };
+        var oldAdvisor = new UserEntity { Id = 10, CampiCourseId = 7, Email = "previous@example.com" };
+        var newAdvisor = new UserEntity
+        {
+            Id = 11, CampiCourseId = 7, Email = "advisor@example.com", Status = "ACTIVE", Profile = [advisorProfile]
+        };
+        var invitation = new ProposalParticipantEntity
+        {
+            Email = participant.Email, UserId = participant.Id, Status = "ACCEPTED", RespondedAt = DateTime.UtcNow
+        };
+        var tcc = new TccEntity
+        {
+            Id = 5, Title = "Original", Status = "REJECTED",
+            ParticipantInvitations = [invitation],
+            UserTccs =
+            [
+                new UserTccEntity { UserId = student.Id, User = student, Profile = studentProfile },
+                new UserTccEntity { UserId = participant.Id, User = participant, Profile = studentProfile },
+                new UserTccEntity { UserId = oldAdvisor.Id, User = oldAdvisor, Profile = advisorProfile }
+            ]
+        };
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _userGateway.FindById(newAdvisor.Id).Returns(newAdvisor);
+        _tccGateway.FindAllTccByFilter(new TccFilterDTO(student.Id, null), 0).Returns([tcc]);
+        _tccGateway.FindAllTccByFilter(new TccFilterDTO(participant.Id, null), 0).Returns(participantHasActiveTcc
+            ? [new TccEntity { Id = 6, Status = "IN_PROGRESS" }]
+            : [tcc]);
+
+        var result = await _useCase.Execute(tcc.Id, new("Revisado", "Resumo", newAdvisor.Id), student.Id);
+
+        if (participantHasActiveTcc)
+        {
+            Assert.Equal(409, result.ErrorDetails?.Status);
+            Assert.Equal("Original", tcc.Title);
+            Assert.Equal("ACCEPTED", invitation.Status);
+            await _tccGateway.DidNotReceive().Update(tcc);
+        }
+        else
+        {
+            Assert.True(result.IsSuccess);
+            Assert.Equal("AWAITING_PARTICIPANTS", tcc.Status);
+            Assert.Equal("PENDING", invitation.Status);
+            Assert.Null(invitation.RespondedAt);
+            Assert.Same(newAdvisor, Assert.Single(tcc.UserTccs, member => member.Profile.Role == "ADVISOR").User);
+            Assert.DoesNotContain(tcc.UserTccs, member => member.UserId == participant.Id);
+            await _tccGateway.Received(1).Update(tcc);
+        }
+
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
     [Fact]

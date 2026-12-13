@@ -446,21 +446,24 @@ public class SignSignatureUseCaseTests
         Assert.Equal(409, resultTooLarge.ErrorDetails?.Status);
     }
 
-    [Fact]
-    public async Task Execute_ShouldReturnConflict_WhenFileIsNotValidPdf()
+    [Theory]
+    [InlineData("not-a-pdf")]
+    [InlineData("%PDF-1.7\nIncomplete document")]
+    public async Task Execute_ShouldReturnConflict_WhenFileIsNotValidPdf(string content)
     {
         _tccGateway.FindTccById(1).Returns(new TccEntity
         {
             Documents = [new DocumentEntity { Id = 1 }],
             UserTccs = [new UserTccEntity { UserId = 1, User = new UserEntity { Id = 1 } }]
         });
-        var corruptedBytes = new byte[] { 1, 2, 3, 4, 5 };
+        var corruptedBytes = System.Text.Encoding.ASCII.GetBytes(content);
         var dto = new SignSignatureDTO(1, 1, 1, corruptedBytes, 1, "application/pdf", "corrupted.pdf");
 
         var result = await _useCase.Execute(dto);
 
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
+        await _storageGateway.DidNotReceiveWithAnyArgs().Send(default!, default!, default!, default);
     }
 
     [Fact]
@@ -512,8 +515,10 @@ public class SignSignatureUseCaseTests
         Assert.Contains("Erro ao realizar upload", result.Message);
     }
 
-    [Fact]
-    public async Task Execute_AnexoVIII_ShouldUpdateTccSchedule_WhenScheduleDataProvided()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_AnexoVIII_ShouldUpdateTccSchedule_WhenScheduleDataProvided(bool existingSchedule)
     {
         var advisor = new UserEntity { Id = 10, Name = "Prof Orientador", Email = "adv@test.com" };
         var advisorProfile = new ProfileEntity { Id = 1, Role = RoleType.ADVISOR.ToString() };
@@ -554,6 +559,8 @@ public class SignSignatureUseCaseTests
             UserTccs = new List<UserTccEntity> { new() { UserId = 10, User = advisor, Profile = advisorProfile } }
         };
 
+        var schedule = existingSchedule ? new Domain.Entities.TccSchedule.TccScheduleEntity { Id = 7, TccId = tcc.Id } : null;
+        tcc.TccSchedule = schedule;
         _tccGateway.FindTccById(1).Returns(tcc);
         _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
         _storageGateway.Send(doc.FileName, Arg.Any<byte[]>(), "application/pdf").Returns(Task.CompletedTask);
@@ -567,11 +574,15 @@ public class SignSignatureUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(tcc.TccSchedule);
         Assert.Equal("Auditório Principal", tcc.TccSchedule.Location);
+        if (schedule is not null)
+            Assert.Same(schedule, tcc.TccSchedule);
         await _tccGateway.Received().Update(tcc);
     }
 
-    [Fact]
-    public async Task Execute_AnexoV_ShouldNotifyStudents_WhenCurrentAdvisorSigns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_AnexoV_ShouldSaveSignatureWhenStudentNoticeSucceedsOrFails(bool notificationFails)
     {
         var advisor = new UserEntity { Id = 10, Name = "Prof Orientador", Email = "adv@test.com" };
         var student = new UserEntity { Id = 20, Name = "Aluno", Email = "student@test.com" };
@@ -624,7 +635,9 @@ public class SignSignatureUseCaseTests
         _tccGateway.FindTccById(1).Returns(tcc);
         _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
         _storageGateway.Send(doc.FileName, Arg.Any<byte[]>(), "application/pdf").Returns(Task.CompletedTask);
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult(true));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         var validPdf = CreateSignedPdfBytes("ANEXO V");
         var dto = new SignSignatureDTO(1, 50, 10, validPdf, 1, "application/pdf", "anexo_v.pdf");
@@ -632,7 +645,10 @@ public class SignSignatureUseCaseTests
         var result = await _useCase.Execute(dto);
 
         Assert.True(result.IsSuccess);
-        await _emailGateway.Received().Send(Arg.Is<SendEmailDTO>(e => e.Recipient == "student@test.com"));
+        Assert.Equal(advisor.Id, Assert.Single(doc.Signatures).UserId);
+        Assert.Equal("PENDING_SIGNATURES", advisorChange.Status);
+        await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(e => e.Recipient == student.Email));
     }
 
     [Fact]
@@ -690,8 +706,10 @@ public class SignSignatureUseCaseTests
         await _emailGateway.Received().Send(Arg.Is<SendEmailDTO>(e => e.Recipient == "aluno2@test.com"));
     }
 
-    [Fact]
-    public async Task Execute_ShouldAdvanceToFinalizationAndNotifyStudent_WhenPresentationSignaturesCompleteWithApproval()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldAdvanceToFinalizationEvenIfTheStudentNoticeFails(bool notificationFails)
     {
         var advisor = new UserEntity { Id = 1, Name = "Prof Orientador", Email = "adv@test.com" };
         var student = new UserEntity { Id = 2, Name = "Estudante Aprovado", Email = "student@test.com" };
@@ -741,7 +759,9 @@ public class SignSignatureUseCaseTests
         _tccGateway.FindTccById(10).Returns(tcc);
         _documentTypeGateway.FindAll().Returns(new List<DocumentTypeEntity> { docType });
         _storageGateway.Send(doc.FileName, Arg.Any<byte[]>(), "application/pdf").Returns(Task.CompletedTask);
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult(true));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         var validPdf = CreateSignedPdfBytes("ANEXO IV");
         var dto = new SignSignatureDTO(10, 40, 2, validPdf, 1, "application/pdf", "ANEXO IV.pdf");
@@ -756,8 +776,10 @@ public class SignSignatureUseCaseTests
             e.TypeTemplate == "FINAL-SUBMISSION-NOTICE"));
     }
 
-    [Fact]
-    public async Task Execute_ShouldReturnInvalidFile_WhenTccStepIsInvalidOrNotMapped()
+    [Theory]
+    [InlineData("ETAPA_INVALIDA")]
+    [InlineData("999")]
+    public async Task Execute_ShouldReturnInvalidFile_WhenTccStepIsInvalidOrNotMapped(string step)
     {
         var student = new UserEntity { Id = 20, Name = "Aluno", Email = "student@test.com" };
         var studentProfile = new ProfileEntity { Id = 2, Role = RoleType.STUDENT.ToString() };
@@ -783,7 +805,7 @@ public class SignSignatureUseCaseTests
         var tcc = new TccEntity
         {
             Id = 1,
-            Step = "ETAPA_INVALIDA",
+            Step = step,
             Documents = new List<DocumentEntity> { doc },
             UserTccs = new List<UserTccEntity> { new() { UserId = 20, User = student, Profile = studentProfile } }
         };
@@ -798,6 +820,7 @@ public class SignSignatureUseCaseTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
     }
 
     [Fact]
@@ -849,8 +872,10 @@ public class SignSignatureUseCaseTests
         await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
-    [Fact]
-    public async Task Execute_NotifyCoordination_ShouldHandleExceptionsGracefully()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldPersistTheSignatureEvenIfTheCoordinationNoticeFails(bool notificationThrows)
     {
         var (tcc, document, advisor) = CreatePendingAdvisorChange(suggestedAdvisorId: 6);
         foreach (var ut in tcc.UserTccs)
@@ -867,16 +892,19 @@ public class SignSignatureUseCaseTests
         _userGateway.FindAllByFilter(Arg.Any<UserFilterDTO>(), Arg.Any<long>())
             .Returns(new List<UserEntity> { coordinator });
 
-        // Simula falha ao disparar e-mail para a coordenação
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.FailureResult("Falha SMTP", 500));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationThrows
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.FailureResult("Correio indisponível", 503)));
 
         var validPdf = CreateSignedPdfBytes("ANEXO IX");
         var dto = new SignSignatureDTO(tcc.Id, document.Id, advisor.Id, validPdf, 1, "application/pdf", "ANEXO IX.pdf");
 
         var result = await _useCase.Execute(dto);
 
-        // Deve capturar a falha de e-mail e ainda assim concluir a assinatura
         Assert.True(result.IsSuccess);
+        Assert.Equal("PENDING_COORDINATION", Assert.Single(tcc.AdvisorChanges).Status);
+        await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == coordinator.Email));
     }
 
     [Fact]
@@ -1292,6 +1320,70 @@ public class SignSignatureUseCaseTests
         Assert.True(result.IsFailure);
         Assert.Equal(409, result.ErrorDetails?.Status);
         await _storageGateway.DidNotReceive().Send(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<bool>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldRejectMissingTccOrDocumentBeforePersistence(bool tccExists)
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        _tccGateway.FindTccById(tcc.Id).Returns(tccExists ? tcc : null);
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id + 1, advisor.Id, CreateSignedPdfBytes("ANEXO IX"), 1, "application/pdf", "ANEXO IX.pdf"));
+
+        Assert.Equal(404, result.ErrorDetails?.Status);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+        await _storageGateway.DidNotReceiveWithAnyArgs().Send(default!, default!, default!, default);
+    }
+
+    [Theory]
+    [InlineData("", "ANEXO IX")]
+    [InlineData("ANEXO V.pdf", "ANEXO IX")]
+    [InlineData("ANEXO IX.pdf", "ANEXO V")]
+    public async Task Execute_ShouldRejectAFileThatDoesNotMatchTheExpectedDocument(string fileName, string heading)
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns([document.DocumentType]);
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, CreateSignedPdfBytes(heading), 1, "application/pdf", fileName));
+
+        Assert.Equal(400, result.ErrorDetails?.Status);
+        Assert.DoesNotContain(document.Signatures, signature => signature.UserId == advisor.Id);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+        await _storageGateway.DidNotReceiveWithAnyArgs().Send(default!, default!, default!, default);
+    }
+
+    [Theory]
+    [InlineData("version-2", false)]
+    [InlineData("version-1", true)]
+    public async Task Execute_ShouldRequireTheCurrentVersionOfAnAlreadySignedDocument(string originalHash, bool currentVersion)
+    {
+        var (tcc, document, advisor) = CreatePendingAdvisorChange();
+        document.FileHash = "VERSION-1";
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+        _documentTypeGateway.FindAll().Returns([document.DocumentType]);
+        var pdf = CreateSignedPdfBytes("ANEXO IX");
+
+        var result = await _useCase.Execute(new SignSignatureDTO(
+            tcc.Id, document.Id, advisor.Id, pdf, 1, "application/pdf", "ANEXO IX.pdf", OriginalHash: originalHash));
+
+        Assert.Equal(currentVersion, result.IsSuccess);
+        if (currentVersion)
+        {
+            Assert.Equal(DocumentIntegrityHelper.ComputeSha256(pdf), document.FileHash);
+            await _tccGateway.Received(1).Update(tcc);
+        }
+        else
+        {
+            Assert.Equal(409, result.ErrorDetails?.Status);
+            Assert.Equal("VERSION-1", document.FileHash);
+            await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+            await _storageGateway.DidNotReceiveWithAnyArgs().Send(default!, default!, default!, default);
+        }
     }
 
     private static byte[] CreateSignedPdfBytes(string text = "DOC")

@@ -173,9 +173,12 @@ public class SendScheduleEmailUseCaseTests
             email.Recipient == "student@example.com" && email.TypeTemplate == "SCHEDULE-TCC-STUDENT" && email.Attachments == null));
     }
 
-    [Fact]
-    public async Task Execute_ShouldTellExaminerWhenTccFileIsUnavailable()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldNotifyTheAdvisorAndExaminerWhenTccFileIsUnavailable(bool downloadFails)
     {
+        var advisor = new UserEntity { Id = 9, Name = "Orientadora", Email = "advisor@example.com" };
         var tcc = AdvisorTcc(new TccEntity
         {
             Id = 1,
@@ -186,6 +189,13 @@ public class SendScheduleEmailUseCaseTests
                 new("Examinador", "external@example.com", "Examinador Externo", "token", 1)
             }
         });
+        tcc.UserTccs.Single().User = advisor;
+        if (downloadFails)
+        {
+            tcc.TccFile = "filled/tcc.pdf";
+            _storageGateway.Download(tcc.TccFile, false)
+                .Returns(Task.FromException<byte[]>(new IOException("Storage indisponível")));
+        }
         _tccGateway.FindTccScheduling(1).Returns(tcc);
         _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult());
 
@@ -197,6 +207,8 @@ public class SendScheduleEmailUseCaseTests
             email.TypeTemplate == "BANKING-INVITE" &&
             (bool)email.Variables["has_tcc_attachment"] == false &&
             email.Attachments == null));
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(email =>
+            email.Recipient == advisor.Email && email.TypeTemplate == "SCHEDULE-TCC-ADVISOR" && email.Attachments == null));
     }
 
     private static TccEntity AdvisorTcc(TccEntity tcc)

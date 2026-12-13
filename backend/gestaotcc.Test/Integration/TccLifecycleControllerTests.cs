@@ -130,6 +130,19 @@ public class TccLifecycleControllerTests
     }
 
     [Fact]
+    public async Task UpdateDoesNotPersistWhenTheProjectDisappearsAfterAuthorization()
+    {
+        _projects.FindTccById(ProjectId).Returns(_project, (TccEntity?)null);
+
+        var result = await Controller(AdvisorClaim).Update(Update, ProjectId, UpdateUseCase(), _access);
+
+        var response = Assert.IsAssignableFrom<ObjectResult>(result.Result);
+        Assert.Equal(500, response.StatusCode);
+        Assert.Equal(500, Assert.IsType<FormatDetails>(response.Value).Status);
+        await _projects.DidNotReceive().Update(Arg.Any<TccEntity>());
+    }
+
+    [Fact]
     public async Task ResendOnlyUpdatesAnExistingInvitationForAManager()
     {
         var invitation = new TccInviteEntity { Email = StudentEmail, Code = "OLD001", ExpirationDate = DateTime.UtcNow.AddDays(-1) };
@@ -204,8 +217,10 @@ public class TccLifecycleControllerTests
         await _email.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
-    [Fact]
-    public async Task DeparturePersistsItsAnnexAndNotifiesTheLinkedAdvisor()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeparturePersistsItsAnnexEvenIfTheLinkedAdvisorNoticeFails(bool notificationFails)
     {
         var replacement = Account(40, "ADVISOR", "replacement@example.org");
         _users.FindById(replacement.Id).Returns(replacement);
@@ -216,6 +231,8 @@ public class TccLifecycleControllerTests
             Assert.Single(_project.Documents).Id = 80;
             return Task.CompletedTask;
         });
+        if (notificationFails)
+            _email.Send(Arg.Any<SendEmailDTO>()).Returns(Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível")));
 
         var result = await Controller(AdvisorClaim).RequestAdvisorDeparture(ProjectId,
             new RequestAdvisorDepartureInputModel($" {ChangeReason} ", replacement.Id), DepartureUseCase());
