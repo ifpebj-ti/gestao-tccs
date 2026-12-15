@@ -21,6 +21,36 @@ Staging e produção compartilham os recursos físicos da VM. Por isso foram exe
 
 O load completou 584 iterações, com aproximadamente 11,08 requisições/s e nenhuma iteração interrompida. Os resultados correspondem ao acesso interno ao backend de staging, não ao percurso completo de um usuário pela internet. Os números desta tabela foram extraídos do arquivo salvo `load.log`.
 
+## Rodada sincronizada K6 e Prometheus — 14/12/2026
+
+Para obter uma amostra correlacionada com a observabilidade, foi repetido o cenário `load` no projeto isolado `gradus-k6-vm-staging`. A validação do Compose passou sem exibir valores do arquivo de ambiente. O alvo observado no Prometheus foi `backend:8080`, com `up = 1`; a execução não apontou para a stack de produção.
+
+| Indicador K6 | Resultado |
+|---|---:|
+| Carga máxima | 30 VUs |
+| Requisições HTTP | 3.552 (11,17 req/s) |
+| Checks | 5.343/5.343 (100%) |
+| Falhas HTTP | 0/3.552 (0%) |
+| Duração HTTP | média 11,71 ms; p95 20,16 ms; máximo 317,39 ms |
+| Iterações | 587 completas; 0 interrompidas |
+
+O log terminou às 21:18:25 (horário de Brasília). Na janela Prometheus de 21:17:30 a 21:19:00, a taxa calculada com janela móvel de cinco minutos subiu de 2,29 para aproximadamente 12,01 requisições/s; o p95 agregado ficou entre aproximadamente 23,9 e 24,9 ms nas amostras a partir de 21:17:30. As primeiras amostras da captura, durante a preparação/rampa, chegaram a 0,4875 s e estão preservadas no CSV; não foram usadas como p95 da fase sustentada.
+
+Consultas usadas:
+
+```promql
+up{job="backend"}
+sum(rate(http_server_request_duration_seconds_count{job="backend",http_route!="/metrics"}[5m]))
+histogram_quantile(
+  0.95,
+  sum by (le) (
+    rate(http_server_request_duration_seconds_bucket{job="backend",http_route!="/metrics"}[5m])
+  )
+)
+```
+
+O log `load-vm-20261214.log` e a exportação agregada `prometheus-load-20261214-coleta.csv` foram guardados na pasta local de evidências da equipe e não foram adicionados ao Git. O CSV contém apenas horário, estado do alvo, taxa agregada e p95; não contém rótulos de negócio ou dados de autenticação. A taxa K6 e a taxa Prometheus usam janelas e pontos de coleta diferentes, portanto são evidências concordantes de carga e telemetria, não uma contagem idêntica requisição a requisição.
+
 ## Observabilidade durante a carga
 
 Depois de corrigir o scrape de staging, o alvo do backend ficou saudável (`up{job="backend"} = 1`) e foram coletadas séries do histograma HTTP. As consultas abaixo foram usadas no Prometheus de staging:
