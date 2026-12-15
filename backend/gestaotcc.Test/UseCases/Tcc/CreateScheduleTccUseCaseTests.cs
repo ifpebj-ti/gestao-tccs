@@ -284,6 +284,83 @@ public class CreateScheduleTccUseCaseTests
             email.TypeTemplate == "SCHEDULE-TCC-ADVISOR" && email.Attachments == null));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldRequireBankingProfileBeforeSaving(bool includeInternalExaminer)
+    {
+        var tcc = AdvisorTcc(new TccEntity { Id = 1, Step = "PRESENTATION_AND_EVALUATION" });
+        tcc.UserTccs.Single().User = new UserEntity { Id = 1, Name = "Orientadora", Email = "advisor@example.com" };
+        _tccGateway.FindTccScheduling(1).Returns(tcc);
+        _profileGateway.FindByRole("BANKING").Returns((ProfileEntity?)null);
+        _userGateway.FindById(22).Returns(new UserEntity
+        {
+            Id = 22,
+            Name = "Examinador",
+            Email = "examiner@example.com",
+            Status = "ACTIVE",
+            Profile = [new ProfileEntity { Role = "ADVISOR" }]
+        });
+        var members = includeInternalExaminer
+            ? new[] { new BankingMemberDto("Examinador", "examiner@example.com", "Examinador Interno", 22) }
+            : [];
+
+        var result = await _useCase.Execute(new ScheduleTccDTO(
+            DateOnly.FromDateTime(DateTime.UtcNow.AddDays(4)), new TimeOnly(10, 0), "Sala 1", 1, members), 1);
+
+        Assert.Equal(500, result.ErrorDetails?.Status);
+        Assert.Equal("Perfil de banca não encontrado.", result.Message);
+        await _tccGateway.DidNotReceive().Update(Arg.Any<TccEntity>());
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldKeepScheduleWhenAnExistingInternalExaminerCannotBeNotified(bool throws)
+    {
+        var advisor = new UserEntity { Id = 1, Name = "Orientadora", Email = "advisor@example.com" };
+        var examiner = new UserEntity
+        {
+            Id = 22,
+            Name = "Examinador",
+            Email = "new@example.com",
+            Status = "ACTIVE",
+            Profile = [new ProfileEntity { Role = "ADVISOR" }]
+        };
+        var tcc = AdvisorTcc(new TccEntity { Id = 1, Step = "PRESENTATION_AND_EVALUATION" });
+        tcc.UserTccs.Single().User = advisor;
+        var existingExaminer = new TccBankingMemberEntity("Examinador", "old@example.com", "Examinador Interno", "existing", 1)
+        {
+            UserId = examiner.Id
+        };
+        tcc.BankingMembers.Add(existingExaminer);
+        var existingAdvisor = new TccBankingMemberEntity(advisor.Name, advisor.Email, "Orientador(a)", "advisor", 1);
+        tcc.BankingMembers.Add(existingAdvisor);
+        _tccGateway.FindTccScheduling(1).Returns(tcc);
+        _profileGateway.FindByRole("BANKING").Returns(new ProfileEntity { Id = 9, Role = "BANKING" });
+        _userGateway.FindById(examiner.Id).Returns(examiner);
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(ResultPattern<bool>.SuccessResult(true));
+        _emailGateway.Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == examiner.Email))
+            .Returns(_ => throws
+                ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+                : Task.FromResult(ResultPattern<bool>.FailureResult("Correio indisponível", 503)));
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(4));
+        var time = new TimeOnly(10, 0);
+        var members = new[] { new BankingMemberDto(examiner.Name, examiner.Email, "Examinador Interno", examiner.Id) };
+
+        var result = await _useCase.Execute(new ScheduleTccDTO(date, time, "Sala 1", 1, members), 1);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(date.ToDateTime(time), tcc.TccSchedule?.ScheduledDate);
+        Assert.Equal(advisor.Id, existingAdvisor.UserId);
+        Assert.Same(existingExaminer, Assert.Single(tcc.BankingMembers, member => member.UserId == examiner.Id));
+        Assert.Equal(examiner.Email, existingExaminer.Email);
+        Assert.Equal("existing", existingExaminer.AccessToken);
+        await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == advisor.Email));
+    }
+
     private static TccEntity AdvisorTcc(TccEntity tcc)
     {
         tcc.UserTccs.Add(new UserTccEntity { UserId = 1, Profile = new ProfileEntity { Role = "ADVISOR" } });

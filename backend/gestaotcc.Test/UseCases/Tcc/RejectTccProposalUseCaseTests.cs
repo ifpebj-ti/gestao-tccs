@@ -25,8 +25,10 @@ public class RejectTccProposalUseCaseTests
         _useCase = new RejectTccProposalUseCase(_tccGateway, _emailGateway, _logger);
     }
 
-    [Fact]
-    public async Task Execute_ShouldReturnSuccess_WhenAdvisorRejectsProposalWithReason()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldSaveTheRejectionEvenIfTheStudentNoticeFails(bool notificationFails)
     {
         // Arrange
         var advisor = new UserEntity { Id = 10, Name = "Advisor", Email = "adv@ifpe.edu.br" };
@@ -48,7 +50,9 @@ public class RejectTccProposalUseCaseTests
 
         _tccGateway.FindTccById(5).Returns(Task.FromResult<TccEntity?>(tcc));
         _tccGateway.Update(Arg.Any<TccEntity>()).Returns(Task.CompletedTask);
-        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         var dto = new RejectTccProposalDTO("Escopo muito amplo para um TCC 1.");
 
@@ -60,6 +64,27 @@ public class RejectTccProposalUseCaseTests
         Assert.Equal(StatusTccType.REJECTED.ToString(), tcc.Status);
         Assert.Equal("Escopo muito amplo para um TCC 1.", tcc.RejectionReason);
         await _tccGateway.Received(1).Update(tcc);
+        await _emailGateway.Received(1).Send(Arg.Is<SendEmailDTO>(notice => notice.Recipient == student.Email));
+    }
+
+    [Fact]
+    public async Task Execute_ShouldWaitForPendingParticipantConsentBeforeRejecting()
+    {
+        var tcc = new TccEntity
+        {
+            Id = 5,
+            Status = nameof(StatusTccType.PENDING_APPROVAL),
+            UserTccs = [new UserTccEntity { UserId = 10, Profile = new ProfileEntity { Role = "ADVISOR" } }],
+            ParticipantInvitations = [new ProposalParticipantEntity { Status = "PENDING", UserId = 20 }]
+        };
+        _tccGateway.FindTccById(tcc.Id).Returns(tcc);
+
+        var result = await _useCase.Execute(tcc.Id, new RejectTccProposalDTO("Ajustar o escopo."), 10);
+
+        Assert.Equal(409, result.ErrorDetails?.Status);
+        Assert.Equal(nameof(StatusTccType.PENDING_APPROVAL), tcc.Status);
+        await _tccGateway.DidNotReceive().Update(tcc);
+        await _emailGateway.DidNotReceive().Send(Arg.Any<SendEmailDTO>());
     }
 
     [Fact]

@@ -8,6 +8,7 @@ using gestaotcc.Domain.Entities.Tcc;
 using gestaotcc.Domain.Entities.User;
 using gestaotcc.Domain.Entities.UserTcc;
 using gestaotcc.Domain.Enums;
+using gestaotcc.Domain.Errors;
 using NSubstitute;
 using Xunit;
 
@@ -104,8 +105,10 @@ public class ConfirmLibraryReceiptUseCaseTests
         Assert.Equal(409, result.ErrorDetails?.Status);
     }
 
-    [Fact]
-    public async Task Execute_ShouldSucceed_UpdateStatusToCompleted_AndSendEmails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Execute_ShouldCompleteTheTccEvenIfTheNotificationsFail(bool notificationFails)
     {
         var librarian = new UserEntity
         {
@@ -156,6 +159,9 @@ public class ConfirmLibraryReceiptUseCaseTests
         };
         _userGateway.FindAllByFilter(Arg.Any<UserFilterDTO>(), Arg.Any<long>())
             .Returns(new List<UserEntity> { coordinator });
+        _emailGateway.Send(Arg.Any<SendEmailDTO>()).Returns(_ => notificationFails
+            ? Task.FromException<ResultPattern<bool>>(new IOException("Correio indisponível"))
+            : Task.FromResult(ResultPattern<bool>.SuccessResult(true)));
 
         var dto = new ConfirmLibraryReceiptDTO("TMB-2026-0042");
         var result = await _useCase.Execute(1, 50, dto);
@@ -167,6 +173,7 @@ public class ConfirmLibraryReceiptUseCaseTests
         Assert.Equal(StatusTccType.COMPLETED.ToString(), tcc.Status);
 
         await _tccGateway.Received(1).Update(tcc);
-        await _emailGateway.Received(3).Send(Arg.Is<SendEmailDTO>(e => e.TypeTemplate == "TCC-COMPLETED"));
+        await _emailGateway.Received(notificationFails ? 1 : 3)
+            .Send(Arg.Is<SendEmailDTO>(e => e.TypeTemplate == "TCC-COMPLETED"));
     }
 }

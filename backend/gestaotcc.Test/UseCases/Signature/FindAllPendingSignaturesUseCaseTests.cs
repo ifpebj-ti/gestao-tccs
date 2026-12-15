@@ -37,13 +37,15 @@ public class FindAllPendingSignaturesUseCaseTests
         Assert.Empty(result.Data);
     }
 
-    [Fact]
-    public async Task Execute_ShouldSkipTccWithInvalidStep()
+    [Theory]
+    [InlineData("InvalidStep")]
+    [InlineData("999")]
+    public async Task Execute_ShouldSkipTccWithInvalidOrUnmappedStep(string step)
     {
         var tccWithInvalidStep = new TccEntity
         {
             Id = 1,
-            Step = "InvalidStep",
+            Step = step,
             Status = StatusTccType.IN_PROGRESS.ToString(),
             UserTccs = new List<UserTccEntity>(),
             Documents = new List<DocumentEntity>(),
@@ -437,8 +439,11 @@ public async Task Execute_ShouldReturnPendingSignatures_WhenThereAreDocumentsToS
         Assert.Empty(result.Data);
     }
 
-    [Fact]
-    public async Task Execute_AnexoIX_ShouldReturnPending_ForCurrentAdvisorAndStudent()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Execute_AnexoIX_ShouldReturnPending_ForCurrentAdvisorAndStudent(bool advisorLinked, bool advisorLoaded)
     {
         var advisorUser = new UserEntity { Id = 10, Name = "Prof Orientador" };
         var studentUser = new UserEntity { Id = 20, Name = "Aluno Orientando" };
@@ -476,12 +481,16 @@ public async Task Execute_ShouldReturnPendingSignatures_WhenThereAreDocumentsToS
         };
         tcc.Documents = new List<DocumentEntity> { anexoIXDoc };
 
+        if (!advisorLinked)
+            tcc.UserTccs.Remove(tcc.UserTccs.Single(member => member.UserId == advisorUser.Id));
+
         var advisorChange = new gestaotcc.Domain.Entities.TccAdvisorChange.TccAdvisorChangeEntity
         {
             Id = 1,
             TccId = tcc.Id,
             DocumentId = anexoIXDoc.Id,
             CurrentAdvisorId = advisorUser.Id,
+            CurrentAdvisor = advisorLoaded ? advisorUser : null,
             SuggestedAdvisorId = 30,
             RequesterUserId = studentUser.Id,
             RequesterRole = "STUDENT",
@@ -495,7 +504,9 @@ public async Task Execute_ShouldReturnPendingSignatures_WhenThereAreDocumentsToS
 
         var resultAdvisor = await _useCase.Execute(advisorUser.Id, 1);
         Assert.True(resultAdvisor.IsSuccess);
-        Assert.NotEmpty(resultAdvisor.Data);
+        var pendingAdvisor = Assert.Single(resultAdvisor.Data.SelectMany(tcc => tcc.PendingDetails).SelectMany(detail => detail.UserDetails));
+        Assert.Equal(advisorUser.Id, pendingAdvisor.UserId);
+        Assert.Equal(advisorLoaded ? advisorUser.Name : "Orientador", pendingAdvisor.UserName);
 
         var resultStudent = await _useCase.Execute(studentUser.Id, 1);
         Assert.True(resultStudent.IsSuccess);
