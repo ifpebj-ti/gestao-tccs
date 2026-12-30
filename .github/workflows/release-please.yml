@@ -30,7 +30,7 @@ jobs:
           if [[ "$tag" == "$published" ]]; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         if: steps.version.outputs.published == 'true'
         id: app-token
         with:
@@ -43,7 +43,7 @@ jobs:
           permission-issues: write
       - name: Open or update the release PR
         if: steps.version.outputs.published == 'true'
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           target-branch: main
           token: ${{ steps.app-token.outputs.token }}
